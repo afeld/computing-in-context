@@ -16,12 +16,17 @@ If both of those are the case, you will likely do well on the test without a _hu
     - Coding
       - The syntax isn't expected to be perfect.
     - High-level
-- It will be done on paper.
-- It will be "closed book", meaning no:
+- They will be "closed book", meaning no:
+  - Web browsing
+  - Apps
   - Cheat sheets
   - Phones
-  - Laptops
   - etc.
+- They will be done online (in-person, synchronously) through [Proctorio](https://www.cuit.columbia.edu/proctorio).
+  - This is being used to prevent access to other tabs/apps.
+  - While the tool _can_ be used to collect location, video, etc., this is disabled.
+  - You only need this during the test; it can be uninstalled outside of that time.
+  - If there are technical difficulties, a paper test will be provided.
 
 ## Topics
 
@@ -51,7 +56,7 @@ Recommendation: Treat this as a practice test. Try completing them without using
 
 - What types can a pandas column be? Come up with at least three.
 - What are some scenarios where you'd need to deal with types in pandas? Come up with at least three.
-- ~~How do you make a link in Markdown?~~ What is Markdown useful for? What are specific things you can do with it?
+- What is Markdown useful for? What are specific things you can do with it?
 - How does `groupby()` work?
 - What is resampling used for? Include an example.
 - What's a kernel, in the context of this course?
