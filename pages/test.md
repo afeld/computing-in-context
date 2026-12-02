@@ -1,6 +1,6 @@
 # Test
 
-The point of the test is to ensure you were doing the following throughout the course:
+The point of Test 3 is to ensure you were doing the following throughout the course:
 
 - Paying attention
 - Completing the assignments yourself (versus [copying-and-pasting from generative AI](index.md#academic-integrity), etc.)
