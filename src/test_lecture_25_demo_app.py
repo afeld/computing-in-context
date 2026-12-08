@@ -1,10 +1,11 @@
-import time
 from pathlib import Path
-from unittest.mock import Mock
+from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import geopandas as gpd
 import requests
 import streamlit as st
+import tenacity.nap
 from shapely.geometry import LineString
 from streamlit.testing.v1 import AppTest
 
@@ -280,12 +281,14 @@ def test_app_handles_empty_data_and_request_errors(monkeypatch):
     assert "No current protected bike routes" in app.warning[0].value
 
     request.side_effect = requests.ConnectionError("unavailable")
-    monkeypatch.setattr(time, "sleep", Mock())
+    sleep = Mock()
+    monkeypatch.setattr(tenacity.nap, "time", SimpleNamespace(sleep=sleep))
     st.cache_data.clear()
     app = AppTest.from_file(APP).run()
     assert not app.exception
     assert "Could not load NYC bike route data" in app.error[0].value
     assert request.call_count == 5
+    assert sleep.call_args_list == [call(1), call(2), call(4)]
 
 
 def test_app_retries_service_unavailable(monkeypatch):
@@ -296,7 +299,7 @@ def test_app_retries_service_unavailable(monkeypatch):
     response.json.return_value = {"features": []}
     request = Mock(side_effect=[unavailable, response])
     monkeypatch.setattr(requests, "get", request)
-    monkeypatch.setattr(time, "sleep", Mock())
+    monkeypatch.setattr(tenacity.nap, "time", SimpleNamespace(sleep=Mock()))
     st.cache_data.clear()
 
     app = AppTest.from_file(APP).run()
@@ -305,3 +308,18 @@ def test_app_retries_service_unavailable(monkeypatch):
     assert not app.error
     assert "No current protected bike routes" in app.warning[0].value
     assert request.call_count == 2
+
+
+def test_app_does_not_retry_client_errors(monkeypatch):
+    response = requests.Response()
+    response.status_code = 400
+    response.url = "https://data.cityofnewyork.us/"
+    request = Mock(return_value=response)
+    monkeypatch.setattr(requests, "get", request)
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP).run()
+
+    assert not app.exception
+    assert "Could not load NYC bike route data" in app.error[0].value
+    assert request.call_count == 1

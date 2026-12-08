@@ -9,12 +9,12 @@ The dataset represents bike routes as individual line segments. This app groups
 nearby segments with the same street name and shows their lengths on a map.
 """
 
-import time
 from html import escape
 
 import geopandas as gpd
 import requests
 import streamlit as st
+from tenacity import retry, retry_if_exception, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 DATA_URL = "https://data.cityofnewyork.us/resource/mzxg-pwib.geojson"
 # The API request is capped; the app warns if the cap might have truncated results.
@@ -29,7 +29,6 @@ BOROUGHS = {
     "4": "Queens",
     "5": "Staten Island",
 }
-RETRIES = 3
 
 
 def is_retryable_error(error):
@@ -39,6 +38,15 @@ def is_retryable_error(error):
     )
 
 
+@retry(
+    # Retry only request errors that the helper identifies as temporary.
+    retry=retry_if_exception_type(requests.RequestException) & retry_if_exception(is_retryable_error),
+    # Make at most four attempts, waiting 1, 2, then 4 seconds between them.
+    stop=stop_after_attempt(4),
+    wait=wait_exponential(multiplier=1, max=4),
+    # Let the app handle the original error if all attempts fail.
+    reraise=True,
+)
 def fetch_features():
     """Fetch current Class I (protected) segments as GeoJSON features.
 
@@ -47,25 +55,16 @@ def fetch_features():
     Retry temporary network and service failures up to three times. Other HTTP
     errors, and failures after the final attempt, are reported to the caller.
     """
-    for attempt in range(RETRIES + 1):
-        try:
-            response = requests.get(
-                DATA_URL,
-                params={
-                    "$select": "the_geom,street,boro",
-                    "$where": "status = 'Current' AND (facilitycl = 'I' OR facilitycl = '1')",
-                    "$limit": DATA_LIMIT,
-                },
-                timeout=(10, 30),
-            )
-            response.raise_for_status()
-            break
-        except requests.RequestException as error:
-            if not is_retryable_error(error) or attempt == RETRIES:
-                raise
-            # Back off for 1, 2, then 4 seconds before retrying.
-            time.sleep(2**attempt)
-
+    response = requests.get(
+        DATA_URL,
+        params={
+            "$select": "the_geom,street,boro",
+            "$where": "status = 'Current' AND (facilitycl = 'I' OR facilitycl = '1')",
+            "$limit": DATA_LIMIT,
+        },
+        timeout=(10, 30),
+    )
+    response.raise_for_status()
     return response.json()["features"]
 
 

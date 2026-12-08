@@ -30,6 +30,7 @@ dependencies = [
     "shapely>=2.2.0",
     "statsmodels",
     "streamlit>=1.68.0",
+    "tenacity>=9.2.1",
     "types-PyYAML",
     # used for Streamlit automatic reloading
     "watchdog>=7.1.1",
