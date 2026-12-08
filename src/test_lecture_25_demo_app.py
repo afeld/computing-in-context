@@ -24,7 +24,7 @@ def test_app_ranks_connected_segments(monkeypatch):
     response.json.return_value = {
         "features": [
             feature("First", "1", [[-73.99, 40.75], [-73.99, 40.751]]),
-            feature("Second", "1", [[-73.99, 40.751], [-73.99, 40.752]]),
+            feature(" FIRST ", "1", [[-73.99, 40.751], [-73.99, 40.752]]),
             feature("Other", "3", [[-73.95, 40.7], [-73.95, 40.7001]]),
         ]
     }
@@ -36,11 +36,11 @@ def test_app_ranks_connected_segments(monkeypatch):
     assert not app.exception
     table = app.dataframe[0].value
     assert list(table["borough"]) == ["Manhattan", "Brooklyn"]
-    assert list(table["streets"]) == ["First, Second", "Other"]
+    assert list(table["streets"]) == ["First,  FIRST ", "Other"]
     assert table.iloc[0]["length_miles"] > table.iloc[1]["length_miles"]
 
 
-def test_buffer_connects_gaps_under_30_feet(monkeypatch):
+def test_same_name_connects_only_nearby_segments(monkeypatch):
     # Lines are 100 feet long with gaps of 25 and 35 feet, respectively.
     lines = gpd.GeoSeries(
         [
@@ -51,14 +51,90 @@ def test_buffer_connects_gaps_under_30_feet(monkeypatch):
         crs="EPSG:2263",
     ).to_crs("EPSG:4326")
     response = Mock()
-    response.json.return_value = {"features": [feature(name, "1", list(line.coords)) for name, line in zip(["First", "Second", "Other"], lines)]}
+    response.json.return_value = {"features": [feature("First", "1", list(line.coords)) for line in lines]}
     monkeypatch.setattr(requests, "get", Mock(return_value=response))
     st.cache_data.clear()
 
     app = AppTest.from_file(APP, default_timeout=30).run()
 
     assert not app.exception
-    assert list(app.dataframe[0].value["streets"]) == ["First, Second", "Other"]
+    table = app.dataframe[0].value
+    assert len(table) == 2
+    assert list(table["length_miles"]) == [0.04, 0.02]
+
+
+def test_crossing_different_streets_remain_separate(monkeypatch):
+    lines = gpd.GeoSeries(
+        [
+            LineString([(999900, 200000), (1000000, 200000)]),
+            LineString([(1000000, 200000), (1000100, 200000)]),
+            LineString([(1000000, 199850), (1000000, 200150)]),
+        ],
+        crs="EPSG:2263",
+    ).to_crs("EPSG:4326")
+    response = Mock()
+    response.json.return_value = {"features": [feature(name, "1", list(line.coords)) for name, line in zip(["Main", "Main", "Cross"], lines)]}
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    table = app.dataframe[0].value
+    assert len(table) == 2
+    assert list(table["length_miles"]) == [0.06, 0.04]
+    assert table.iloc[0]["streets"] == "Cross"
+    assert table.iloc[1]["streets"] == "Main"
+
+
+def test_nearby_unnamed_segments_remain_separate(monkeypatch):
+    response = Mock()
+    response.json.return_value = {
+        "features": [
+            feature(None, "1", [[-73.99, 40.75], [-73.99, 40.751]]),
+            feature("  ", "1", [[-73.99, 40.751], [-73.99, 40.752]]),
+        ]
+    }
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 2
+
+
+def test_empty_geometry_is_reported_and_excluded(monkeypatch):
+    response = Mock()
+    response.json.return_value = {
+        "features": [
+            feature("Main", "1", [[-73.99, 40.75], [-73.99, 40.751]]),
+            {"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": []}, "properties": {"street": "Main", "boro": "1"}},
+        ]
+    }
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert len(app.dataframe[0].value) == 1
+    assert "1 segment(s) with missing or empty geometry" in app.warning[0].value
+
+
+def test_all_empty_geometries_are_reported(monkeypatch):
+    response = Mock()
+    response.json.return_value = {
+        "features": [{"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": []}, "properties": {"street": "Main", "boro": "1"}}]
+    }
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert not app.dataframe
+    assert "1 segment(s) with missing or empty geometry" in app.warning[0].value
 
 
 def test_map_colors_segments_by_connected_group_length(monkeypatch):
@@ -70,7 +146,7 @@ def test_map_colors_segments_by_connected_group_length(monkeypatch):
         )
         for i in range(16)
     ]
-    features.append(feature("Connected", "1", [features[-1]["geometry"]["coordinates"][-1], [-73.99, 40.7065]]))
+    features.append(feature("Street 15", "1", [features[-1]["geometry"]["coordinates"][-1], [-73.99, 40.7065]]))
     response = Mock()
     response.json.return_value = {"features": features}
     monkeypatch.setattr(requests, "get", Mock(return_value=response))
@@ -94,7 +170,7 @@ def test_map_colors_segments_by_connected_group_length(monkeypatch):
     assert lengths[0] < lengths[1]
     assert lengths[-1] == lengths[-2] == app.dataframe[0].value.iloc[0]["length_miles"]
     assert captured["options"]["column"] == "length_miles"
-    assert captured["options"]["legend_kwds"]["caption"] == "Connected group length (miles)"
+    assert captured["options"]["legend_kwds"]["caption"] == "Route length (miles)"
 
 
 def test_map_with_one_group(monkeypatch):
@@ -134,7 +210,7 @@ def test_map_tooltip_shows_escaped_street_names(monkeypatch):
     assert not app.exception
     assert captured["streets"] == ["A &amp; &lt;B&gt;", "Unnamed"]
     assert captured["options"]["tooltip"] == ["street", "length_miles"]
-    assert captured["options"]["tooltip_kwds"]["aliases"] == ["Street", "Group length (miles)"]
+    assert captured["options"]["tooltip_kwds"]["aliases"] == ["Street", "Route length (miles)"]
 
 
 def test_app_handles_empty_data_and_request_errors(monkeypatch):

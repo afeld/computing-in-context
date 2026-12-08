@@ -6,9 +6,7 @@ Run from the repository root:
 The app loads current bike route data from NYC Open Data and caches it for one hour.
 
 The dataset represents bike routes as individual line segments. This app groups
-nearby segments, sums their lengths, and shows the longest groups on a map.
-These groups can branch, so they are not necessarily routes a person can ride
-from one end to the other.
+nearby segments with the same street name and shows their lengths on a map.
 """
 
 import time
@@ -72,40 +70,45 @@ def fetch_features():
     return response.json()["features"]
 
 
-def join_segments_to_groups(routes):
-    """Assign each route segment to a group of nearby segments.
-
-    Return a GeoDataFrame: a table with a geometry column containing each
-    segment's shape. The spatial join adds index_right, the group's ID.
-    """
+def group_named_segments(routes):
+    """Assign nearby segments with the same street name to a route."""
     # A coordinate reference system (CRS) defines how coordinates are measured.
     # The source uses longitude and latitude in degrees; EPSG:2263 is a local
     # NYC projection in feet, suitable for measuring distances and lengths.
     projected = routes.to_crs("EPSG:2263")
+    # Empty geometries have no location or length and cannot be assigned.
+    projected = projected[~projected.geometry.isna() & ~projected.geometry.is_empty].copy()
 
-    # Draw an area extending 15 feet from each line, then merge overlapping areas.
-    # Both lines are buffered, so gaps of less than about 30 feet can be bridged.
-    buffered_union = unary_union(projected.geometry.buffer(BRIDGE_TOLERANCE_FT))
+    # Ignore case and surrounding whitespace when matching names. Missing or
+    # blank names cannot identify a route, so each remains a separate segment.
+    projected["street_key"] = projected["street"].fillna("").str.strip().str.casefold()
+    named = projected[projected["street_key"] != ""]
+    corridors = []
+    for street, group in named.groupby("street_key", sort=False):
+        # Merge overlapping 15-foot buffers only within the same street name.
+        merged = unary_union(group.geometry.buffer(BRIDGE_TOLERANCE_FT))
+        parts = list(merged.geoms) if hasattr(merged, "geoms") else [merged]
+        corridors.extend({"street_key": street, "geometry": part} for part in parts)
 
-    # The merged result may be one shape or several separate shapes.
-    corridors = gpd.GeoDataFrame(
-        geometry=list(buffered_union.geoms) if hasattr(buffered_union, "geoms") else [buffered_union],
-        crs="EPSG:2263",
-    )
-    # A spatial join matches shapes by location: here, each original line is
-    # matched to the merged area it intersects. The lines themselves stay intact.
-    return gpd.sjoin(projected, corridors, how="inner", predicate="intersects")
+    projected["route_id"] = -1
+    if corridors:
+        areas = gpd.GeoDataFrame(corridors, crs=projected.crs)
+        # Match each segment to a nearby area with the same normalized name.
+        matches = gpd.sjoin(named, areas, predicate="intersects", on_attribute="street_key")
+        if not matches.index.is_unique or len(matches) != len(named):
+            raise ValueError("Could not assign every named segment to exactly one route.")
+        projected.loc[matches.index, "route_id"] = matches["index_right"]
+
+    unnamed = projected["street_key"] == ""
+    projected.loc[unnamed, "route_id"] = range(len(corridors), len(corridors) + unnamed.sum())
+    return projected
 
 
-def summarize_routes(routes):
-    """Rank connected groups and find the group length for each segment."""
-    joined = join_segments_to_groups(routes)
-
-    # Sum the original lines' lengths in feet, not the sizes of their buffers.
-    # Street names come from the first four non-null entries, with duplicates
-    # removed; the first available borough is an example, not a boundary.
+def summarize_routes(segments):
+    """Rank routes and add each route's total length to its segments."""
+    # Sum original line lengths, not the areas of the buffers.
     summary = (
-        joined.groupby("index_right")
+        segments.groupby("route_id")
         .agg(
             length_ft=("geometry", lambda s: s.length.sum()),
             streets=("street", lambda s: ", ".join(dict.fromkeys(s.dropna().head(4)))),
@@ -117,9 +120,8 @@ def summarize_routes(routes):
     summary["length_miles"] = (summary["length_ft"] / 5280).round(2)
     summary["borough"] = summary["boro"].astype(str).map(BOROUGHS)
     top_routes = summary.sort_values(by="length_miles", ascending=False).head(15)
-    # Give each original segment its group's total, for consistent map colors.
-    segment_lengths = joined["index_right"].map(summary.set_index("index_right")["length_miles"])
-    return top_routes[["borough", "length_miles", "streets"]], segment_lengths
+    segments["length_miles"] = segments["route_id"].map(summary.set_index("route_id")["length_miles"])
+    return top_routes[["borough", "length_miles", "streets"]]
 
 
 @st.cache_data(ttl=3600, show_spinner="Loading and analyzing NYC bike routes...")
@@ -133,37 +135,38 @@ def load_routes():
         return None, None, 0
 
     # EPSG:4326 describes the source's longitude/latitude coordinates.
-    # Keep those coordinates for the map; the analysis projects a copy.
     routes = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
-    top_routes, segment_lengths = summarize_routes(routes)
-    routes["length_miles"] = segment_lengths
-    return routes, top_routes, len(features)
+    segments = group_named_segments(routes)
+    if segments.empty:
+        return segments, None, len(features)
+    top_routes = summarize_routes(segments)
+    return segments.to_crs("EPSG:4326"), top_routes, len(features)
 
 
 def render_results(routes, top_routes):
-    """Display the ranking and color each map segment by its group's length."""
-    st.subheader("Longest connected groups")
+    """Display the ranking and color each map segment by its route's length."""
+    st.subheader("Longest named routes")
     st.write(
-        "Each segment is surrounded by a 15-foot buffer; overlapping buffers form a group. "
-        "This can connect segments separated by almost 30 feet. Their original lengths are summed. "
-        "Groups can branch or cross boroughs, so they are not necessarily single rideable routes. "
-        "The borough is the first available value; street names are examples."
+        "Segments with the same street name are grouped when their 15-foot buffers overlap, "
+        "which can connect gaps of almost 30 feet. Routes that change names are split, "
+        "and groups with the same name can branch or cross boroughs. "
+        "Unnamed segments are kept separate; the borough is the first available value."
     )
     st.dataframe(top_routes, hide_index=True)
 
     st.subheader("All protected bike route segments")
-    st.caption("Colors show the total length of each connected group, not individual segment lengths.")
+    st.caption("Colors show the total length of each route, not individual segment lengths.")
     # Folium inserts tooltip values into HTML, so escape names from the API.
     map_routes = routes[["geometry", "street", "length_miles"]].copy()
-    map_routes["street"] = map_routes["street"].fillna("Unnamed").map(escape)
+    map_routes["street"] = map_routes["street"].fillna("").str.strip().replace("", "Unnamed").map(escape)
     # GeoPandas creates a Folium map with a length legend and hover values.
     route_map = map_routes.explore(
         column="length_miles",
         cmap="viridis",
         tiles="Esri.WorldGrayCanvas",
         tooltip=["street", "length_miles"],
-        tooltip_kwds={"aliases": ["Street", "Group length (miles)"]},
-        legend_kwds={"caption": "Connected group length (miles)"},
+        tooltip_kwds={"aliases": ["Street", "Route length (miles)"]},
+        legend_kwds={"caption": "Route length (miles)"},
         style_kwds={"weight": 4},
     )
     # Embed the complete interactive map HTML in Streamlit.
@@ -188,6 +191,12 @@ def main():
 
     if routes is None:
         st.warning("No current protected bike routes were returned by NYC Open Data.")
+        st.stop()
+
+    skipped = feature_count - len(routes)
+    if skipped:
+        st.warning(f"{skipped:,} segment(s) with missing or empty geometry could not be mapped or ranked.")
+    if routes.empty:
         st.stop()
 
     # An exactly full response may mean the API omitted additional segments.
