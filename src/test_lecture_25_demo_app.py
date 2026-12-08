@@ -109,6 +109,34 @@ def test_map_with_one_group(monkeypatch):
     assert len(app.get("iframe")) == 1
 
 
+def test_map_tooltip_shows_escaped_street_names(monkeypatch):
+    response = Mock()
+    response.json.return_value = {
+        "features": [
+            feature("A & <B>", "1", [[-73.99, 40.75], [-73.99, 40.751]]),
+            feature(None, "1", [[-73.98, 40.75], [-73.98, 40.751]]),
+        ]
+    }
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    map_object = Mock()
+    map_object.get_root.return_value.render.return_value = "<html></html>"
+    captured = {}
+
+    def explore(routes, **kwargs):
+        captured["streets"] = routes["street"].tolist()
+        captured["options"] = kwargs
+        return map_object
+
+    monkeypatch.setattr(gpd.GeoDataFrame, "explore", explore)
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert captured["streets"] == ["A &amp; &lt;B&gt;", "Unnamed"]
+    assert captured["options"]["tooltip"] == ["street", "length_miles"]
+    assert captured["options"]["tooltip_kwds"]["aliases"] == ["Street", "Group length (miles)"]
+
+
 def test_app_handles_empty_data_and_request_errors(monkeypatch):
     response = Mock()
     response.json.return_value = {"features": []}

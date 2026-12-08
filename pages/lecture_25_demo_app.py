@@ -12,6 +12,7 @@ from one end to the other.
 """
 
 import time
+from html import escape
 
 import geopandas as gpd
 import requests
@@ -152,12 +153,16 @@ def render_results(routes, top_routes):
 
     st.subheader("All protected bike route segments")
     st.caption("Colors show the total length of each connected group, not individual segment lengths.")
+    # Folium inserts tooltip values into HTML, so escape names from the API.
+    map_routes = routes[["geometry", "street", "length_miles"]].copy()
+    map_routes["street"] = map_routes["street"].fillna("Unnamed").map(escape)
     # GeoPandas creates a Folium map with a length legend and hover values.
-    route_map = routes[["geometry", "length_miles"]].explore(
+    route_map = map_routes.explore(
         column="length_miles",
         cmap="viridis",
         tiles="Esri.WorldGrayCanvas",
-        tooltip=["length_miles"],
+        tooltip=["street", "length_miles"],
+        tooltip_kwds={"aliases": ["Street", "Group length (miles)"]},
         legend_kwds={"caption": "Connected group length (miles)"},
         style_kwds={"weight": 4},
     )
