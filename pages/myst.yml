@@ -56,6 +56,9 @@ project:
         - file: lecture_23.ipynb
         - file: lecture_24.ipynb
         - file: lecture_25.md
+          children:
+            - url: https://github.com/afeld/computing-in-context/blob/main/pages/lecture_25_demo_app.py
+              title: Demo solution
     - title: Labs
       children:
         - url: https://courseworks2.columbia.edu/courses/251473/assignments
