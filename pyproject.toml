@@ -4,13 +4,16 @@ version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
     "click",
+    "folium>=0.12",
     "geopandas>=1.2.1",
     "ipykernel",
     "jupyter-book==2.*",
     # https://github.com/jupyterlab/jupyterlab/issues/15968#issuecomment-3356704551
     "jupyterlab>=4.5.0",
     "lxml",
+    "mapclassify>=2.11.0",
     "markdown-it-py",
+    "matplotlib>=3.11.2",
     "nbconvert",
     "nbdime",
     "nbformat",
@@ -26,6 +29,7 @@ dependencies = [
     "ruff",
     "shapely>=2.2.0",
     "statsmodels",
+    "streamlit>=1.68.0",
     "types-PyYAML",
 ]
 

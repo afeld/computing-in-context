@@ -57,7 +57,7 @@ project:
         - file: lecture_24.ipynb
         - file: lecture_25.md
           children:
-            - file: lecture_25_demo_solution.ipynb
+            - url: https://github.com/afeld/computing-in-context/blob/main/lectures/lecture_25_demo_app.py
               title: Demo solution
     - title: Labs
       children:
