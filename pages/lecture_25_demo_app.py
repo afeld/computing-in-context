@@ -105,45 +105,45 @@ def group_named_segments(routes):
 
 
 def summarize_routes(segments):
-    """Rank routes and add each route's total length to its segments."""
-    # Sum original line lengths, not the areas of the buffers.
+    """Rank routes using the total length already assigned to each segment."""
     summary = (
         segments.groupby("route_id")
         .agg(
-            length_ft=("geometry", lambda s: s.length.sum()),
+            length_miles=("length_miles", "first"),
             streets=("street", lambda s: ", ".join(dict.fromkeys(s.dropna().head(4)))),
             boro=("boro", "first"),
         )
         .reset_index()
     )
-    # Convert feet to miles and translate NYC's borough codes into names.
-    summary["length_miles"] = (summary["length_ft"] / 5280).round(2)
+    # Translate NYC's borough codes into names.
     summary["borough"] = summary["boro"].astype(str).map(BOROUGHS)
     top_routes = summary.sort_values(by="length_miles", ascending=False).head(15)
-    segments["length_miles"] = segments["route_id"].map(summary.set_index("route_id")["length_miles"])
     return top_routes[["borough", "length_miles", "streets"]]
 
 
 @st.cache_data(ttl=3600, show_spinner="Loading and analyzing NYC bike routes...")
 def load_routes():
-    """Fetch and analyze routes once per hour, returning data for the table and map.
+    """Fetch and analyze routes once per hour, retaining rows with empty geometry.
 
-    Return (None, None, 0) when the API returns no features.
+    Return None when the API returns no features.
     """
     features = fetch_features()
     if not features:
-        return None, None, 0
+        return None
 
     # EPSG:4326 describes the source's longitude/latitude coordinates.
     routes = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
     segments = group_named_segments(routes)
-    if segments.empty:
-        return segments, None, len(features)
-    top_routes = summarize_routes(segments)
-    return segments.to_crs("EPSG:4326"), top_routes, len(features)
+    if not segments.empty:
+        # Sum the original lines in feet, then assign each segment its route's
+        # length in miles. Index alignment leaves empty geometries unassigned.
+        route_lengths = segments.geometry.length.groupby(segments["route_id"]).transform("sum")
+        routes["route_id"] = segments["route_id"]
+        routes["length_miles"] = (route_lengths / 5280).round(2)
+    return routes
 
 
-def render_results(routes, top_routes):
+def render_results(routes):
     """Display the ranking and color each map segment by its route's length."""
     st.subheader("Longest named routes")
     st.write(
@@ -152,7 +152,7 @@ def render_results(routes, top_routes):
         "and groups with the same name can branch or cross boroughs. "
         "Unnamed segments are kept separate; the borough is the first available value."
     )
-    st.dataframe(top_routes, hide_index=True)
+    st.dataframe(summarize_routes(routes), hide_index=True)
 
     st.subheader("All protected bike route segments")
     st.caption("Colors show the total length of each route, not individual segment lengths.")
@@ -183,7 +183,7 @@ def main():
     )
 
     try:
-        routes, top_routes, feature_count = load_routes()
+        routes = load_routes()
     except requests.RequestException as error:
         st.error(f"Could not load NYC bike route data: {error}")
         st.button("Try again")
@@ -193,6 +193,8 @@ def main():
         st.warning("No current protected bike routes were returned by NYC Open Data.")
         st.stop()
 
+    feature_count = len(routes)
+    routes = routes[~routes.geometry.isna() & ~routes.geometry.is_empty]
     skipped = feature_count - len(routes)
     if skipped:
         st.warning(f"{skipped:,} segment(s) with missing or empty geometry could not be mapped or ranked.")
@@ -203,7 +205,7 @@ def main():
     if feature_count >= DATA_LIMIT:
         st.warning(f"The data request reached its {DATA_LIMIT:,}-segment limit; results may be incomplete.")
 
-    render_results(routes, top_routes)
+    render_results(routes)
 
 
 if __name__ == "__main__":
