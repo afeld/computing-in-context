@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import geopandas as gpd
 import requests
 import streamlit as st
+from shapely.geometry import LineString
 from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parents[1] / "pages" / "lecture_25_demo_app.py"
@@ -37,6 +38,27 @@ def test_app_ranks_connected_segments(monkeypatch):
     assert list(table["borough"]) == ["Manhattan", "Brooklyn"]
     assert list(table["streets"]) == ["First, Second", "Other"]
     assert table.iloc[0]["length_miles"] > table.iloc[1]["length_miles"]
+
+
+def test_buffer_connects_gaps_under_30_feet(monkeypatch):
+    # Lines are 100 feet long with gaps of 25 and 35 feet, respectively.
+    lines = gpd.GeoSeries(
+        [
+            LineString([(1000000, 200000), (1000100, 200000)]),
+            LineString([(1000125, 200000), (1000225, 200000)]),
+            LineString([(1000260, 200000), (1000360, 200000)]),
+        ],
+        crs="EPSG:2263",
+    ).to_crs("EPSG:4326")
+    response = Mock()
+    response.json.return_value = {"features": [feature(name, "1", list(line.coords)) for name, line in zip(["First", "Second", "Other"], lines)]}
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert list(app.dataframe[0].value["streets"]) == ["First, Second", "Other"]
 
 
 def test_map_colors_segments_by_connected_group_length(monkeypatch):
