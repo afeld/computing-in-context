@@ -25,8 +25,7 @@ BOROUGHS = {
 }
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading and analyzing NYC bike routes...")
-def load_routes():
+def fetch_features():
     for attempt in range(4):
         try:
             response = requests.get(
@@ -48,11 +47,10 @@ def load_routes():
                 raise
             time.sleep(2**attempt)
 
-    features = response.json()["features"]
-    if not features:
-        return None, None, 0
+    return response.json()["features"]
 
-    routes = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
+
+def summarize_routes(routes):
     projected = routes.to_crs("EPSG:2263")
     buffered_union = unary_union(projected.geometry.buffer(BRIDGE_TOLERANCE_FT))
     corridors = gpd.GeoDataFrame(
@@ -72,39 +70,57 @@ def load_routes():
     summary["length_miles"] = (summary["length_ft"] / 5280).round(2)
     summary["borough"] = summary["boro"].astype(str).map(BOROUGHS)
     top_routes = summary.sort_values(by="length_miles", ascending=False).head(15)
+    return top_routes[["borough", "length_miles", "streets"]]
 
-    return routes, top_routes[["borough", "length_miles", "streets"]], len(features)
+
+@st.cache_data(ttl=3600, show_spinner="Loading and analyzing NYC bike routes...")
+def load_routes():
+    features = fetch_features()
+    if not features:
+        return None, None, 0
+
+    routes = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
+    return routes, summarize_routes(routes), len(features)
 
 
-st.set_page_config(page_title="NYC protected bike routes", layout="wide")
-st.title("NYC protected bike routes")
-st.markdown(
-    "Explore current Class I protected bike routes from "
-    "[NYC Open Data](https://data.cityofnewyork.us/Transportation/New-York-City-Bike-Routes/mzxg-pwib)."
-)
+def render_results(routes, top_routes):
+    st.subheader("Longest connected groups")
+    st.write(
+        "Segments within 15 feet are grouped together, and their original lengths are summed. "
+        "Groups can branch or cross boroughs, so they are not necessarily single rideable routes. "
+        "The borough is taken from the first segment; street names are examples."
+    )
+    st.dataframe(top_routes, hide_index=True)
 
-try:
-    routes, top_routes, feature_count = load_routes()
-except requests.RequestException as error:
-    st.error(f"Could not load NYC bike route data: {error}")
-    st.button("Try again")
-    st.stop()
+    st.subheader("All protected bike route segments")
+    route_map = routes[["geometry"]].explore(tooltip=False)
+    st.iframe(route_map.get_root().render(), height=650, alt="Map of NYC protected bike route segments")
 
-if routes is None:
-    st.warning("No current protected bike routes were returned by NYC Open Data.")
-    st.stop()
 
-if feature_count >= DATA_LIMIT:
-    st.warning(f"The data request reached its {DATA_LIMIT:,}-segment limit; results may be incomplete.")
+def main():
+    st.set_page_config(page_title="NYC protected bike routes", layout="wide")
+    st.title("NYC protected bike routes")
+    st.markdown(
+        "Explore current Class I protected bike routes from "
+        "[NYC Open Data](https://data.cityofnewyork.us/Transportation/New-York-City-Bike-Routes/mzxg-pwib)."
+    )
 
-st.subheader("Longest connected groups")
-st.write(
-    "Segments within 15 feet are grouped together, and their original lengths are summed. "
-    "Groups can branch or cross boroughs, so they are not necessarily single rideable routes. "
-    "The borough is taken from the first segment; street names are examples."
-)
-st.dataframe(top_routes, hide_index=True)
+    try:
+        routes, top_routes, feature_count = load_routes()
+    except requests.RequestException as error:
+        st.error(f"Could not load NYC bike route data: {error}")
+        st.button("Try again")
+        st.stop()
 
-st.subheader("All protected bike route segments")
-route_map = routes[["geometry"]].explore(tooltip=False)
-st.iframe(route_map.get_root().render(), height=650, alt="Map of NYC protected bike route segments")
+    if routes is None:
+        st.warning("No current protected bike routes were returned by NYC Open Data.")
+        st.stop()
+
+    if feature_count >= DATA_LIMIT:
+        st.warning(f"The data request reached its {DATA_LIMIT:,}-segment limit; results may be incomplete.")
+
+    render_results(routes, top_routes)
+
+
+if __name__ == "__main__":
+    main()
