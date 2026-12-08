@@ -54,8 +54,8 @@ project:
               title: Demo solution
         - file: lecture_22.ipynb
         - file: lecture_23.ipynb
-        - file: lecture_24.md
-        - file: lecture_25.ipynb
+        - file: lecture_24.ipynb
+        - file: lecture_25.md
     - title: Labs
       children:
         - url: https://courseworks2.columbia.edu/courses/251473/assignments
