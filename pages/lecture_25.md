@@ -7,8 +7,6 @@
 1. BHA work (notes to self)
    1. Lakehouse
       1. DataOps diagram
-      1. OneSchema
-      1. Demo in UAT
    1. Analytics
       1. Provided analytics
       1. Workaround
