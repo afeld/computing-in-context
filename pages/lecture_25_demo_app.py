@@ -65,12 +65,13 @@ def summarize_routes(routes):
             streets=("street", lambda s: ", ".join(dict.fromkeys(s.dropna().head(4)))),
             boro=("boro", "first"),
         )
-        .reset_index(drop=True)
+        .reset_index()
     )
     summary["length_miles"] = (summary["length_ft"] / 5280).round(2)
     summary["borough"] = summary["boro"].astype(str).map(BOROUGHS)
     top_routes = summary.sort_values(by="length_miles", ascending=False).head(15)
-    return top_routes[["borough", "length_miles", "streets"]]
+    top_segments = joined.index[joined["index_right"].isin(top_routes["index_right"])]
+    return top_routes[["borough", "length_miles", "streets"]], top_segments
 
 
 @st.cache_data(ttl=3600, show_spinner="Loading and analyzing NYC bike routes...")
@@ -80,7 +81,9 @@ def load_routes():
         return None, None, 0
 
     routes = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
-    return routes, summarize_routes(routes), len(features)
+    top_routes, top_segments = summarize_routes(routes)
+    routes["top_route"] = routes.index.isin(top_segments)
+    return routes, top_routes, len(features)
 
 
 def render_results(routes, top_routes):
@@ -93,7 +96,16 @@ def render_results(routes, top_routes):
     st.dataframe(top_routes, hide_index=True)
 
     st.subheader("All protected bike route segments")
-    route_map = routes[["geometry"]].explore(tooltip=False)
+    st.caption("Red: segments in the 15 longest connected groups. Blue: other protected segments.")
+    route_map = routes[["geometry", "top_route"]].explore(
+        tooltip=False,
+        style_kwds={
+            "style_function": lambda feature: {
+                "color": "#d62728" if feature["properties"]["top_route"] else "#3388ff",
+                "weight": 4 if feature["properties"]["top_route"] else 2,
+            }
+        },
+    )
     st.iframe(route_map.get_root().render(), height=650, alt="Map of NYC protected bike route segments")
 
 
