@@ -70,8 +70,8 @@ def summarize_routes(routes):
     summary["length_miles"] = (summary["length_ft"] / 5280).round(2)
     summary["borough"] = summary["boro"].astype(str).map(BOROUGHS)
     top_routes = summary.sort_values(by="length_miles", ascending=False).head(15)
-    top_segments = joined.index[joined["index_right"].isin(top_routes["index_right"])]
-    return top_routes[["borough", "length_miles", "streets"]], top_segments
+    segment_lengths = joined["index_right"].map(summary.set_index("index_right")["length_miles"])
+    return top_routes[["borough", "length_miles", "streets"]], segment_lengths
 
 
 @st.cache_data(ttl=3600, show_spinner="Loading and analyzing NYC bike routes...")
@@ -81,8 +81,8 @@ def load_routes():
         return None, None, 0
 
     routes = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
-    top_routes, top_segments = summarize_routes(routes)
-    routes["top_route"] = routes.index.isin(top_segments)
+    top_routes, segment_lengths = summarize_routes(routes)
+    routes["length_miles"] = segment_lengths
     return routes, top_routes, len(features)
 
 
@@ -96,15 +96,13 @@ def render_results(routes, top_routes):
     st.dataframe(top_routes, hide_index=True)
 
     st.subheader("All protected bike route segments")
-    st.caption("Red: segments in the 15 longest connected groups. Blue: other protected segments.")
-    route_map = routes[["geometry", "top_route"]].explore(
-        tooltip=False,
-        style_kwds={
-            "style_function": lambda feature: {
-                "color": "#d62728" if feature["properties"]["top_route"] else "#3388ff",
-                "weight": 4 if feature["properties"]["top_route"] else 2,
-            }
-        },
+    st.caption("Colors show the total length of each connected group, not individual segment lengths.")
+    route_map = routes[["geometry", "length_miles"]].explore(
+        column="length_miles",
+        cmap="viridis",
+        tooltip=["length_miles"],
+        legend_kwds={"caption": "Connected group length (miles)"},
+        style_kwds={"weight": 4},
     )
     st.iframe(route_map.get_root().render(), height=650, alt="Map of NYC protected bike route segments")
 

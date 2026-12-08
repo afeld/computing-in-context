@@ -39,7 +39,7 @@ def test_app_ranks_connected_segments(monkeypatch):
     assert table.iloc[0]["length_miles"] > table.iloc[1]["length_miles"]
 
 
-def test_map_highlights_only_top_groups(monkeypatch):
+def test_map_colors_segments_by_connected_group_length(monkeypatch):
     features = [
         feature(
             f"Street {i}",
@@ -58,7 +58,7 @@ def test_map_highlights_only_top_groups(monkeypatch):
 
     def explore(routes, **kwargs):
         captured["routes"] = routes.copy()
-        captured["style"] = kwargs["style_kwds"]["style_function"]
+        captured["options"] = kwargs
         return map_object
 
     monkeypatch.setattr(gpd.GeoDataFrame, "explore", explore)
@@ -67,9 +67,24 @@ def test_map_highlights_only_top_groups(monkeypatch):
 
     assert not app.exception
     assert len(app.dataframe[0].value) == 15
-    assert captured["routes"]["top_route"].tolist() == [False] + [True] * 16
-    assert captured["style"]({"properties": {"top_route": True}})["color"] == "#d62728"
-    assert captured["style"]({"properties": {"top_route": False}})["color"] == "#3388ff"
+    lengths = captured["routes"]["length_miles"].tolist()
+    assert lengths == sorted(lengths)
+    assert lengths[0] < lengths[1]
+    assert lengths[-1] == lengths[-2] == app.dataframe[0].value.iloc[0]["length_miles"]
+    assert captured["options"]["column"] == "length_miles"
+    assert captured["options"]["legend_kwds"]["caption"] == "Connected group length (miles)"
+
+
+def test_map_with_one_group(monkeypatch):
+    response = Mock()
+    response.json.return_value = {"features": [feature("First", "1", [[-73.99, 40.75], [-73.99, 40.751]])]}
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert len(app.get("iframe")) == 1
 
 
 def test_app_handles_empty_data_and_request_errors(monkeypatch):
