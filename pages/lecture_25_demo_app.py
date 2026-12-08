@@ -156,13 +156,28 @@ def render_results(routes):
 
     st.subheader("All protected bike route segments")
     st.caption("Colors show the total length of each route, not individual segment lengths.")
+    longest_route = float(routes["length_miles"].max())
+    min_length, max_length = st.slider(
+        "Route length on map (miles)",
+        min_value=0.0,
+        max_value=max(0.01, longest_route),
+        value=(0.0, max(0.01, longest_route)),
+        step=0.01,
+    )
+    matching = routes[routes["length_miles"].between(min_length, max_length)]
+    if matching.empty:
+        st.info("No routes match the selected length range.")
+        return
+
     # Folium inserts tooltip values into HTML, so escape names from the API.
-    map_routes = routes[["geometry", "street", "length_miles"]].copy()
+    map_routes = matching[["geometry", "street", "length_miles"]].copy()
     map_routes["street"] = map_routes["street"].fillna("").str.strip().replace("", "Unnamed").map(escape)
     # GeoPandas creates a Folium map with a length legend and hover values.
     route_map = map_routes.explore(
         column="length_miles",
         cmap="viridis",
+        vmin=float(routes["length_miles"].min()),
+        vmax=longest_route,
         tiles="Esri.WorldGrayCanvas",
         tooltip=["street", "length_miles"],
         tooltip_kwds={"aliases": ["Street", "Route length (miles)"]},

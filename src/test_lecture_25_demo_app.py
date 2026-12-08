@@ -185,6 +185,61 @@ def test_map_with_one_group(monkeypatch):
     assert len(app.get("iframe")) == 1
 
 
+def test_slider_filters_map_without_changing_ranking(monkeypatch):
+    response = Mock()
+    response.json.return_value = {
+        "features": [
+            feature("Long", "1", [[-73.99, 40.75], [-73.99, 40.752]]),
+            feature("Short", "3", [[-73.95, 40.7], [-73.95, 40.7001]]),
+        ]
+    }
+    request = Mock(return_value=response)
+    monkeypatch.setattr(requests, "get", request)
+    map_object = Mock()
+    map_object.get_root.return_value.render.return_value = "<html></html>"
+    displayed = []
+
+    def explore(routes, **kwargs):
+        displayed.append((routes.copy(), kwargs))
+        return map_object
+
+    monkeypatch.setattr(gpd.GeoDataFrame, "explore", explore)
+    st.cache_data.clear()
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    table = app.dataframe[0].value
+    long_length, short_length = table["length_miles"].tolist()
+    assert set(displayed[-1][0]["street"]) == {"Long", "Short"}
+
+    app.slider[0].set_value((long_length, long_length)).run()
+    assert not app.exception
+    assert list(displayed[-1][0]["street"]) == ["Long"]
+    assert displayed[-1][1]["vmin"] == short_length
+    assert displayed[-1][1]["vmax"] == long_length
+    assert app.dataframe[0].value.equals(table)
+    assert request.call_count == 1
+
+    app.slider[0].set_value((0.0, 0.0)).run()
+    assert not app.exception
+    assert not app.get("iframe")
+    assert "No routes match" in app.info[0].value
+    assert app.dataframe[0].value.equals(table)
+
+
+def test_slider_handles_zero_length_routes(monkeypatch):
+    response = Mock()
+    response.json.return_value = {"features": [feature("Tiny", "1", [[-73.99, 40.75], [-73.99, 40.7500001]])]}
+    monkeypatch.setattr(requests, "get", Mock(return_value=response))
+    st.cache_data.clear()
+
+    app = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not app.exception
+    assert app.dataframe[0].value.iloc[0]["length_miles"] == 0.0
+    assert len(app.get("iframe")) == 1
+
+
 def test_map_tooltip_shows_escaped_street_names(monkeypatch):
     response = Mock()
     response.json.return_value = {
