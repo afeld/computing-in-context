@@ -67,6 +67,15 @@ def fetch_features():
     return response.json()["features"]
 
 
+def create_route_areas(named):
+    """Create one buffered area for each connected group of named segments."""
+
+    areas = named[["street_key", "geometry"]].copy()
+    areas.geometry = areas.geometry.buffer(BRIDGE_TOLERANCE_FT)
+    # Dissolve merges buffers with the same name; explode separates disconnected areas.
+    return areas.dissolve(by="street_key", sort=False).explode(index_parts=False).reset_index()
+
+
 def group_named_segments(routes):
     """Assign nearby segments with the same street name to a route."""
 
@@ -81,10 +90,7 @@ def group_named_segments(routes):
     # blank names cannot identify a route, so each remains a separate segment.
     projected["street_key"] = projected["street"].fillna("").str.strip().str.casefold()
     named = projected[projected["street_key"] != ""]
-    areas = named[["street_key", "geometry"]].copy()
-    areas.geometry = areas.geometry.buffer(BRIDGE_TOLERANCE_FT)
-    # Dissolve merges buffers with the same name; explode separates disconnected areas.
-    areas = areas.dissolve(by="street_key", sort=False).explode(index_parts=False).reset_index()
+    areas = create_route_areas(named)
 
     # Match each segment to a nearby area with the same normalized name.
     matches = gpd.sjoin(named, areas, predicate="intersects", on_attribute="street_key")
@@ -139,8 +145,8 @@ def load_routes():
     return routes
 
 
-def render_results(routes):
-    """Display the ranking and color each map segment by its route's length."""
+def render_ranking(routes):
+    """Display the longest named routes."""
 
     st.subheader("Longest named routes")
     st.write(
@@ -151,8 +157,10 @@ def render_results(routes):
     )
     st.dataframe(summarize_routes(routes), hide_index=True)
 
-    st.subheader("All protected bike route segments")
-    st.caption("Colors show the total length of each route, not individual segment lengths.")
+
+def filter_routes_for_map(routes):
+    """Use a length slider to select the segments shown on the map."""
+
     longest_route = float(routes["length_miles"].max())
     min_length, max_length = st.slider(
         "Route length on map (miles)",
@@ -161,7 +169,15 @@ def render_results(routes):
         value=(0.0, max(0.01, longest_route)),
         step=0.01,
     )
-    matching = routes[routes["length_miles"].between(min_length, max_length)]
+    return routes[routes["length_miles"].between(min_length, max_length)]
+
+
+def render_map(routes):
+    """Display the selected segments, colored by their route's total length."""
+
+    st.subheader("All protected bike route segments")
+    st.caption("Colors show the total length of each route, not individual segment lengths.")
+    matching = filter_routes_for_map(routes)
     if matching.empty:
         st.info("No routes match the selected length range.")
         return
@@ -174,7 +190,7 @@ def render_results(routes):
         column="length_miles",
         cmap="viridis",
         vmin=float(routes["length_miles"].min()),
-        vmax=longest_route,
+        vmax=float(routes["length_miles"].max()),
         tiles="Esri.WorldGrayCanvas",
         tooltip=["street", "length_miles"],
         tooltip_kwds={"aliases": ["Street", "Route length (miles)"]},
@@ -185,15 +201,8 @@ def render_results(routes):
     st.iframe(route_map.get_root().render(), height=650, alt="Map of NYC protected bike route segments")
 
 
-def main():
-    """Load data and render the app, reporting empty or failed requests."""
-
-    st.set_page_config(page_title="NYC protected bike routes", layout="wide")
-    st.title("NYC protected bike routes")
-    st.markdown(
-        "Explore current Class I protected bike routes from "
-        "[NYC Open Data](https://data.cityofnewyork.us/Transportation/New-York-City-Bike-Routes/mzxg-pwib)."
-    )
+def load_usable_routes():
+    """Load routes and report request failures or unusable geometries."""
 
     try:
         routes = load_routes()
@@ -218,7 +227,21 @@ def main():
     if feature_count >= DATA_LIMIT:
         st.warning(f"The data request reached its {DATA_LIMIT:,}-segment limit; results may be incomplete.")
 
-    render_results(routes)
+    return routes
+
+
+def main():
+    """Load route data and display the ranking and map."""
+
+    st.set_page_config(page_title="NYC protected bike routes", layout="wide")
+    st.title("NYC protected bike routes")
+    st.markdown(
+        "Explore current Class I protected bike routes from "
+        "[NYC Open Data](https://data.cityofnewyork.us/Transportation/New-York-City-Bike-Routes/mzxg-pwib)."
+    )
+    routes = load_usable_routes()
+    render_ranking(routes)
+    render_map(routes)
 
 
 # If running this file directly, launch the app. Streamlit also runs it when imported as a page.
