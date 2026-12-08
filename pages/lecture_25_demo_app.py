@@ -15,7 +15,6 @@ from html import escape
 import geopandas as gpd
 import requests
 import streamlit as st
-from shapely.ops import unary_union
 
 DATA_URL = "https://data.cityofnewyork.us/resource/mzxg-pwib.geojson"
 # The API request is capped; the app warns if the cap might have truncated results.
@@ -83,24 +82,20 @@ def group_named_segments(routes):
     # blank names cannot identify a route, so each remains a separate segment.
     projected["street_key"] = projected["street"].fillna("").str.strip().str.casefold()
     named = projected[projected["street_key"] != ""]
-    corridors = []
-    for street, group in named.groupby("street_key", sort=False):
-        # Merge overlapping 15-foot buffers only within the same street name.
-        merged = unary_union(group.geometry.buffer(BRIDGE_TOLERANCE_FT))
-        parts = list(merged.geoms) if hasattr(merged, "geoms") else [merged]
-        corridors.extend({"street_key": street, "geometry": part} for part in parts)
+    areas = named[["street_key", "geometry"]].copy()
+    areas.geometry = areas.geometry.buffer(BRIDGE_TOLERANCE_FT)
+    # Dissolve merges buffers with the same name; explode separates disconnected areas.
+    areas = areas.dissolve(by="street_key", sort=False).explode(index_parts=False).reset_index()
 
+    # Match each segment to a nearby area with the same normalized name.
+    matches = gpd.sjoin(named, areas, predicate="intersects", on_attribute="street_key")
+    if not matches.index.is_unique or len(matches) != len(named):
+        raise ValueError("Could not assign every named segment to exactly one route.")
     projected["route_id"] = -1
-    if corridors:
-        areas = gpd.GeoDataFrame(corridors, crs=projected.crs)
-        # Match each segment to a nearby area with the same normalized name.
-        matches = gpd.sjoin(named, areas, predicate="intersects", on_attribute="street_key")
-        if not matches.index.is_unique or len(matches) != len(named):
-            raise ValueError("Could not assign every named segment to exactly one route.")
-        projected.loc[matches.index, "route_id"] = matches["index_right"]
+    projected.loc[matches.index, "route_id"] = matches["index_right"]
 
     unnamed = projected["street_key"] == ""
-    projected.loc[unnamed, "route_id"] = range(len(corridors), len(corridors) + unnamed.sum())
+    projected.loc[unnamed, "route_id"] = range(len(areas), len(areas) + unnamed.sum())
     return projected
 
 
