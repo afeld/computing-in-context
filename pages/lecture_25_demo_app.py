@@ -31,6 +31,14 @@ BOROUGHS = {
     "4": "Queens",
     "5": "Staten Island",
 }
+RETRIES = 3
+
+
+def is_retryable_error(error):
+    """Return True if the error is a temporary network or service failure."""
+    return isinstance(error, (requests.ConnectionError, requests.Timeout)) or (
+        error.response is not None and error.response.status_code in {429, 500, 502, 503, 504}
+    )
 
 
 def fetch_features():
@@ -41,7 +49,7 @@ def fetch_features():
     Retry temporary network and service failures up to three times. Other HTTP
     errors, and failures after the final attempt, are reported to the caller.
     """
-    for attempt in range(4):
+    for attempt in range(RETRIES + 1):
         try:
             response = requests.get(
                 DATA_URL,
@@ -55,10 +63,7 @@ def fetch_features():
             response.raise_for_status()
             break
         except requests.RequestException as error:
-            retryable = isinstance(error, (requests.ConnectionError, requests.Timeout)) or (
-                error.response is not None and error.response.status_code in {429, 500, 502, 503, 504}
-            )
-            if not retryable or attempt == 3:
+            if not is_retryable_error(error) or attempt == RETRIES:
                 raise
             # Back off for 1, 2, then 4 seconds before retrying.
             time.sleep(2**attempt)
