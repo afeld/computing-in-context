@@ -100,6 +100,7 @@ def render_results(routes, top_routes):
     route_map = routes[["geometry", "length_miles"]].explore(
         column="length_miles",
         cmap="viridis",
+        tiles="Esri.WorldGrayCanvas",
         tooltip=["length_miles"],
         legend_kwds={"caption": "Connected group length (miles)"},
         style_kwds={"weight": 4},
