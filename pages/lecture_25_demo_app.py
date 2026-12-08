@@ -33,6 +33,7 @@ BOROUGHS = {
 
 def is_retryable_error(error):
     """Return True if the error is a temporary network or service failure."""
+
     return isinstance(error, (requests.ConnectionError, requests.Timeout)) or (
         error.response is not None and error.response.status_code in {429, 500, 502, 503, 504}
     )
@@ -55,21 +56,20 @@ def fetch_features():
     Retry temporary network and service failures up to three times. Other HTTP
     errors, and failures after the final attempt, are reported to the caller.
     """
-    response = requests.get(
-        DATA_URL,
-        params={
-            "$select": "the_geom,street,boro",
-            "$where": "status = 'Current' AND (facilitycl = 'I' OR facilitycl = '1')",
-            "$limit": DATA_LIMIT,
-        },
-        timeout=(10, 30),
-    )
+
+    params = {
+        "$select": "the_geom,street,boro",
+        "$where": "status = 'Current' AND (facilitycl = 'I' OR facilitycl = '1')",
+        "$limit": DATA_LIMIT,
+    }
+    response = requests.get(DATA_URL, params=params, timeout=30)
     response.raise_for_status()
     return response.json()["features"]
 
 
 def group_named_segments(routes):
     """Assign nearby segments with the same street name to a route."""
+
     # A coordinate reference system (CRS) defines how coordinates are measured.
     # The source uses longitude and latitude in degrees; EPSG:2263 is a local
     # NYC projection in feet, suitable for measuring distances and lengths.
@@ -100,6 +100,7 @@ def group_named_segments(routes):
 
 def summarize_routes(segments):
     """Rank routes using the total length already assigned to each segment."""
+
     summary = (
         segments.groupby("route_id")
         .agg(
@@ -121,6 +122,7 @@ def load_routes():
 
     Return None when the API returns no features.
     """
+
     features = fetch_features()
     if not features:
         return None
@@ -139,6 +141,7 @@ def load_routes():
 
 def render_results(routes):
     """Display the ranking and color each map segment by its route's length."""
+
     st.subheader("Longest named routes")
     st.write(
         "Segments with the same street name are grouped when their 15-foot buffers overlap, "
@@ -184,6 +187,7 @@ def render_results(routes):
 
 def main():
     """Load data and render the app, reporting empty or failed requests."""
+
     st.set_page_config(page_title="NYC protected bike routes", layout="wide")
     st.title("NYC protected bike routes")
     st.markdown(
@@ -217,5 +221,6 @@ def main():
     render_results(routes)
 
 
+# If running this file directly, launch the app. Streamlit also runs it when imported as a page.
 if __name__ == "__main__":
     main()
