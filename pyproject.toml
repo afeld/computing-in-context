@@ -4,6 +4,7 @@ version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
     "click",
+    "geopandas>=1.2.1",
     "ipykernel",
     "jupyter-book==2.*",
     # https://github.com/jupyterlab/jupyterlab/issues/15968#issuecomment-3356704551
@@ -23,6 +24,7 @@ dependencies = [
     "pyyaml",
     "requests",
     "ruff",
+    "shapely>=2.2.0",
     "statsmodels",
     "types-PyYAML",
 ]
