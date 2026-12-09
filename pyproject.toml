@@ -9,7 +9,7 @@ dependencies = [
     "ipykernel",
     "jupyter-book==2.*",
     # https://github.com/jupyterlab/jupyterlab/issues/15968#issuecomment-3356704551
-    "jupyterlab>=4.5.0",
+    "jupyterlab>=4.6.7",
     "lxml",
     "mapclassify>=2.11.0",
     "markdown-it-py",
