@@ -66,7 +66,10 @@ def main(attendance: tuple[str, ...], first_half_csv: str | None, combined_cours
     scores, rejected = apply_late_policy(scores)
     report("Rejected under the late policy (counted as zero; update in Gradescope)", rejected)
 
-    grades = final_grades(scores, attended).round(2)
+    try:
+        grades = final_grades(scores, attended).round(2)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
     grades.index.name = "SID"
     report("Final grades", grades.sort_index())
 
