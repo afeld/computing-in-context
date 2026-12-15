@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
-from sources import canvas_to_scores, count_labs_attended, gradescope_scores
+from sources import canvas_to_scores, count_labs_attended, csv_labs_attended, gradescope_scores
 
 
 def test_canvas_to_scores():
@@ -69,3 +69,12 @@ def test_count_labs_attended():
     ]
 
     assert count_labs_attended([section_1, section_2]).to_dict() == {"abc1234": 2, "def5555": 0, "xyz9876": 2}
+
+
+def test_csv_labs_attended(tmp_path: Path):
+    section_1 = tmp_path / "sipa_1.csv"
+    section_1.write_text("UNI,Student Name,9/10-11,9/17-18,,Total\nabc1234,A B,TRUE,TRUE,,2\n,,FALSE,FALSE,,\n")
+    section_2 = tmp_path / "sipa_2.csv"
+    section_2.write_text("typo,Student Name,9/10-11,9/17-18,,Total\nxyz9876,C D,TRUE,FALSE,,1\n")
+
+    assert csv_labs_attended([str(section_1), str(section_2)]).to_dict() == {"abc1234": 2, "xyz9876": 1}
