@@ -65,14 +65,14 @@ Easiest to understand this by viewing the presentation.
 [`grading/`](grading/) computes the SIPA sections' final grades, following the grading policy on the combined CourseWorks course's Course Information page. It pulls scores from CourseWorks (Canvas), applies the late policy, and writes `pages/tmp/final_grades.csv` for [`curve.ipynb`](pages/curve.ipynb).
 
 1. In CourseWorks, go to Account → Settings → New Access Token and create a token.
-1. Lab attendance comes from the "SIPA" tabs of the lab staffing and attendance Google Sheet, through [gspread](https://docs.gspread.org/). If you don't already have one, [create an OAuth client ID](https://docs.gspread.org/en/latest/oauth2.html#for-end-users-using-oauth-client-id) and save it as `~/.config/gspread/credentials.json`.
+1. Lab attendance comes from the "SIPA" tabs of the lab staffing and attendance Google Sheet, through [gspread](https://docs.gspread.org/). [Create an OAuth client ID](https://docs.gspread.org/en/latest/oauth2.html#for-end-users-using-oauth-client-id) in a Google Cloud project that your Columbia account can use, and save it as `~/.config/gspread/computing_in_context_credentials.json`. This is separate from gspread's default `credentials.json`, since an OAuth client can be limited to its own Google organization.
 1. Run:
 
    ```sh
    CANVAS_API_TOKEN=<token> uv run python grading/cli.py
    ```
 
-   The first run opens a browser to log in to Google. Use an account that can see the attendance sheet. The login is saved separately from other gspread projects, in `~/.config/gspread/computing_in_context_authorized_user.json`.
+   The first run opens a browser to log in to Google. Use an account that can see the attendance sheet. The login is saved in `~/.config/gspread/computing_in_context_authorized_user.json`.
 
 The script prints which assignments it used, missing scores, students without attendance records, and work rejected under the late policy, which should be zeroed in Gradescope so students see it.
 
