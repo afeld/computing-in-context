@@ -87,9 +87,12 @@ def gradescope_scores(path: str) -> pd.DataFrame:
 def sheet_labs_attended(spreadsheet_key: str, worksheet_titles: list[str]) -> pd.Series:
     """The number of labs each student attended, from the lab attendance Google Sheet. Uses gspread's OAuth login."""
 
-    # a separate login file, so this can use a different Google account (e.g. Columbia) than other gspread projects
-    authorized_user = gspread.auth.DEFAULT_CONFIG_DIR / "computing_in_context_authorized_user.json"
-    client = gspread.oauth(scopes=gspread.auth.READONLY_SCOPES, authorized_user_filename=authorized_user)
+    # Separate files from gspread's defaults, since other projects' OAuth clients can be limited to their own Google organization
+    client = gspread.oauth(
+        scopes=gspread.auth.READONLY_SCOPES,
+        credentials_filename=gspread.auth.DEFAULT_CONFIG_DIR / "computing_in_context_credentials.json",
+        authorized_user_filename=gspread.auth.DEFAULT_CONFIG_DIR / "computing_in_context_authorized_user.json",
+    )
     client.set_timeout(TIMEOUT_SECONDS)
     spreadsheet = client.open_by_key(spreadsheet_key)
     worksheets = [spreadsheet.worksheet(title).get_all_values() for title in worksheet_titles]
