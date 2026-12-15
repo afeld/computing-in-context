@@ -49,40 +49,56 @@ def check_roster(unis: list[str]) -> Findings:
 def check_scores(scores: pd.DataFrame) -> Findings:
     """Problems with the combined scores, before grades are computed."""
 
-    findings = Findings()
     graded = scores.assign(category=scores["assignment"].map(categorize)).dropna(subset=["category"])
+    return _invalid_scores(graded) + _test_matches(graded) + _lab_count(graded) + _unusual_scores(graded)
 
+
+def _invalid_scores(graded: pd.DataFrame) -> Findings:
+    """Scores that would make grades wrong."""
+
+    findings = Findings()
     duplicates = graded[graded.duplicated(["uni", "assignment"], keep=False)]
     if not duplicates.empty:
         findings.errors.append(f"More than one score for: {_pairs(duplicates)}")
-
     negative = graded[graded["score"] < 0]
     if not negative.empty:
         findings.errors.append(f"Negative scores: {_pairs(negative)}")
-
     worthless = graded[~(graded["max_points"] > 0)]
     if not worthless.empty:
         findings.errors.append(f"Worth zero or no points, so they can't count: {_list(worthless['assignment'].unique())}")
+    return findings
 
+
+def _test_matches(graded: pd.DataFrame) -> Findings:
+    """Each test should match exactly one assignment, since a test's scores get added together."""
+
+    findings = Findings()
     for test in TEST_NAMES:
         names = graded.loc[graded["category"] == test, "assignment"].unique()
         if len(names) == 0:
             findings.errors.append(f"No assignment counts as {test}. Check CATEGORY_PATTERNS in grades.py against the assignment names.")
         elif len(names) > 1:
             findings.errors.append(f"More than one assignment counts as {test}: {_list(names)}")
+    return findings
 
+
+def _lab_count(graded: pd.DataFrame) -> Findings:
     lab_count = graded.loc[graded["category"] == "lab", "assignment"].nunique()
-    if lab_count != LAB_COUNT:
-        findings.warnings.append(f"Expected {LAB_COUNT} labs, found {lab_count}. The {LABS_DROPPED} lowest get dropped either way.")
+    if lab_count == LAB_COUNT:
+        return Findings()
+    return Findings(warnings=[f"Expected {LAB_COUNT} labs, found {lab_count}. The {LABS_DROPPED} lowest get dropped either way."])
 
+
+def _unusual_scores(graded: pd.DataFrame) -> Findings:
+    """Scores that are probably fine, but worth a look."""
+
+    findings = Findings()
     extra = graded[graded["score"] > graded["max_points"]]
     if not extra.empty:
         findings.warnings.append(f"Scores above the maximum (extra credit?): {_pairs(extra)}")
-
     unscored = graded.groupby("assignment")["score"].count().loc[lambda counts: counts == 0]
     if not unscored.empty:
         findings.warnings.append(f"No scores for anyone, so everyone gets zero (not graded or posted yet?): {_list(unscored.index)}")
-
     return findings
 
 
@@ -113,9 +129,11 @@ def check_attendance(labs_attended: pd.Series, unis: set[str]) -> Findings:
 def check_grades(grades: pd.DataFrame, unis: set[str]) -> Findings:
     """Problems with the computed grades, before they're written."""
 
-    findings = Findings()
-    categories = grades.drop(columns="Final Grade")
+    return _invalid_grades(grades) + _grade_roster_mismatch(grades, unis) + _extra_credit_grades(grades)
 
+
+def _invalid_grades(grades: pd.DataFrame) -> Findings:
+    findings = Findings()
     missing_values = grades.index[grades.isna().any(axis=1)]
     if len(missing_values):
         findings.errors.append(f"Missing values in the grades for: {_list(missing_values)}")
@@ -125,15 +143,23 @@ def check_grades(grades: pd.DataFrame, unis: set[str]) -> Findings:
     too_high = grades.index[grades["Final Grade"] > 100]
     if len(too_high):
         findings.errors.append(f"Final Grade above 100 for: {_list(too_high)}")
+    return findings
 
+
+def _grade_roster_mismatch(grades: pd.DataFrame, unis: set[str]) -> Findings:
+    findings = Findings()
     ungraded = unis - set(grades.index)
     if ungraded:
         findings.errors.append(f"No grade for: {_list(ungraded)}")
     unknown = set(grades.index) - unis
     if unknown:
         findings.errors.append(f"Grades for students not in the SIPA course: {_list(unknown)}")
+    return findings
 
+
+def _extra_credit_grades(grades: pd.DataFrame) -> Findings:
+    categories = grades.drop(columns="Final Grade")
     above_100 = categories.index[(categories > 100).any(axis=1)]
     if len(above_100):
-        findings.warnings.append(f"Category grades above 100 (extra credit?) for: {_list(above_100)}")
-    return findings
+        return Findings(warnings=[f"Category grades above 100 (extra credit?) for: {_list(above_100)}"])
+    return Findings()

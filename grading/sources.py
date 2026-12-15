@@ -39,21 +39,22 @@ def canvas_to_scores(students: list[Any], assignments: list[Any], submissions: l
     for submission in submissions:
         assignment = by_id.get(submission.assignment_id)
         uni = unis.get(submission.user_id)
-        if assignment is None or uni is None or getattr(submission, "excused", False):
-            continue
-        # Canvas counts unsubmitted work as late once the due date passes
-        submitted = submission.submitted_at is not None
-        rows.append(
-            {
-                "uni": uni,
-                "assignment": assignment.name,
-                "score": submission.score,
-                "max_points": assignment.points_possible,
-                "lateness": pd.Timedelta(seconds=submission.seconds_late or 0) if submitted else None,
-                "due": pd.Timestamp(assignment.due_at) if assignment.due_at else None,
-            }
-        )
+        if assignment is not None and uni is not None and not getattr(submission, "excused", False):
+            rows.append(_canvas_row(uni, assignment, submission))
     return _scores_frame(rows)
+
+
+def _canvas_row(uni: str, assignment: Any, submission: Any) -> dict:
+    # Canvas counts unsubmitted work as late once the due date passes
+    submitted = submission.submitted_at is not None
+    return {
+        "uni": uni,
+        "assignment": assignment.name,
+        "score": submission.score,
+        "max_points": assignment.points_possible,
+        "lateness": pd.Timedelta(seconds=submission.seconds_late or 0) if submitted else None,
+        "due": pd.Timestamp(assignment.due_at) if assignment.due_at else None,
+    }
 
 
 def gradescope_scores(path: str) -> pd.DataFrame:
@@ -65,21 +66,20 @@ def gradescope_scores(path: str) -> pd.DataFrame:
     export = pd.read_csv(path, dtype={"SID": str})
     assignments = [col for col in export.columns if f"{col} - Max Points" in export.columns]
 
-    rows = []
-    for _, student in export.iterrows():
-        for assignment in assignments:
-            lateness = student.get(f"{assignment} - Lateness (H:M:S)")
-            rows.append(
-                {
-                    "uni": student["SID"],
-                    "assignment": assignment,
-                    "score": student[assignment],
-                    "max_points": student[f"{assignment} - Max Points"],
-                    "lateness": pd.to_timedelta(lateness) if isinstance(lateness, str) else None,
-                    "due": None,
-                }
-            )
+    rows = [_gradescope_row(student, assignment) for _, student in export.iterrows() for assignment in assignments]
     return _scores_frame(rows)
+
+
+def _gradescope_row(student: pd.Series, assignment: str) -> dict:
+    lateness = student.get(f"{assignment} - Lateness (H:M:S)")
+    return {
+        "uni": student["SID"],
+        "assignment": assignment,
+        "score": student[assignment],
+        "max_points": student[f"{assignment} - Max Points"],
+        "lateness": pd.to_timedelta(lateness) if isinstance(lateness, str) else None,
+        "due": None,
+    }
 
 
 def csv_labs_attended(paths_or_urls: list[str]) -> pd.Series:
