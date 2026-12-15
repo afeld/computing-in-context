@@ -68,3 +68,17 @@ def test_main_needs_token(monkeypatch: pytest.MonkeyPatch):
     result = CliRunner().invoke(cli.main, ["--attendance", "x.csv"])
     assert result.exit_code != 0
     assert "CANVAS_API_TOKEN" in result.output
+
+
+def test_main_missing_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CANVAS_API_TOKEN", "fake")
+    courses = {**COURSES, cli.COMBINED_COURSE_ID: FakeCourse([assignment(1, "Homework 1", 100)], {1: 100})}
+    monkeypatch.setattr(cli, "Canvas", lambda url, token: SimpleNamespace(get_course=courses.get))
+    attendance = tmp_path / "attendance.csv"
+    attendance.write_text("UNI,Student Name,9/10-11\nabc1234,A B,TRUE\n")
+
+    result = CliRunner().invoke(cli.main, ["--attendance", str(attendance), "--output", str(tmp_path / "out.csv")])
+
+    assert result.exit_code == 1
+    assert "Error: No scores found for Test 1, Test 2" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
