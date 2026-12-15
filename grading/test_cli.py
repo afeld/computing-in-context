@@ -45,10 +45,11 @@ COURSES = {
 def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CANVAS_API_TOKEN", "fake")
     monkeypatch.setattr(cli, "Canvas", lambda url, token: SimpleNamespace(get_course=COURSES.get))
-    monkeypatch.setattr(cli, "sheet_labs_attended", lambda key, titles: pd.Series({"abc1234": 10}))
+    attendance = tmp_path / "attendance.csv"
+    attendance.write_text("UNI,Student Name,9/10-11,9/17-18,,Total\nabc1234,A B,TRUE,TRUE,,2\n")
     output = tmp_path / "final_grades.csv"
 
-    result = CliRunner().invoke(cli.main, ["--output", str(output)])
+    result = CliRunner().invoke(cli.main, ["--attendance", str(attendance), "--output", str(output)])
 
     assert result.exit_code == 0, result.output
     grades = pd.read_csv(output, index_col="SID")
@@ -57,13 +58,13 @@ def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "Tests": 100,
         # with only one lab, dropping the two lowest leaves none
         "Lab exercises": 0,
-        "Lab attendance": 100,
-        "Final Grade": 85,
+        "Lab attendance": 20,
+        "Final Grade": 77,
     }
 
 
 def test_main_needs_token(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("CANVAS_API_TOKEN", raising=False)
-    result = CliRunner().invoke(cli.main, [])
+    result = CliRunner().invoke(cli.main, ["--attendance", "x.csv"])
     assert result.exit_code != 0
     assert "CANVAS_API_TOKEN" in result.output
