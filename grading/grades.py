@@ -67,23 +67,33 @@ def apply_late_policy(scores: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]
     Any part of a day late costs a full grace day. Rejected work doesn't use up grace days. Labs and tests don't take grace days.
     """
 
-    adjusted = scores.copy()
-    days_late = (adjusted["lateness"].dt.total_seconds().fillna(0) / SECONDS_PER_DAY).map(math.ceil)
-    homework = adjusted["assignment"].map(categorize) == "homework"
-    late = adjusted[homework & (days_late > 0)].sort_values("due", kind="stable", na_position="first")
+    late = scores.assign(days_late=_grace_days_needed(scores["lateness"]))
+    late = late[(late["assignment"].map(categorize) == "homework") & (late["days_late"] > 0)]
+    rejected = _rejected_late_work(late.sort_values("due", kind="stable", na_position="first"))
 
-    rejected_rows = []
+    adjusted = scores.copy()
+    adjusted.loc[rejected.index, "score"] = 0
+    return adjusted, rejected.reset_index(drop=True)
+
+
+def _grace_days_needed(lateness: pd.Series) -> pd.Series:
+    """Whole days late, since any part of a day costs a full grace day."""
+
+    return (lateness.dt.total_seconds().fillna(0) / SECONDS_PER_DAY).map(math.ceil)
+
+
+def _rejected_late_work(late: pd.DataFrame) -> pd.DataFrame:
+    """The late submissions that don't fit in each student's grace days, going in order. Keeps the scores' index."""
+
+    rejected = {}
     remaining = {uni: GRACE_DAYS for uni in late["uni"].unique()}
     for index, row in late.iterrows():
-        days = days_late[index]
+        days = row["days_late"]
         if days <= MAX_GRACE_DAYS_PER_ASSIGNMENT and days <= remaining[row["uni"]]:
             remaining[row["uni"]] -= days
         else:
-            rejected_rows.append({"uni": row["uni"], "assignment": row["assignment"], "days_late": days, "grace_days_left": remaining[row["uni"]]})
-            adjusted.loc[index, "score"] = 0
-
-    rejected = pd.DataFrame(rejected_rows, columns=["uni", "assignment", "days_late", "grace_days_left"])
-    return adjusted, rejected
+            rejected[index] = {"uni": row["uni"], "assignment": row["assignment"], "days_late": days, "grace_days_left": remaining[row["uni"]]}
+    return pd.DataFrame.from_dict(rejected, orient="index", columns=["uni", "assignment", "days_late", "grace_days_left"])
 
 
 def homework_percent(scores: pd.DataFrame) -> pd.Series:
