@@ -80,5 +80,7 @@ def test_main_missing_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     result = CliRunner().invoke(cli.main, ["--attendance", str(attendance), "--output", str(tmp_path / "out.csv")])
 
     assert result.exit_code == 1
-    assert "Error: No scores found for Test 1, Test 2" in result.output
+    assert "No assignment counts as Test 1" in result.output
+    assert "No assignment counts as Test 2" in result.output
+    assert not (tmp_path / "out.csv").exists()
     assert result.exception is None or isinstance(result.exception, SystemExit)

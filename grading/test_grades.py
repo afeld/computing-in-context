@@ -1,3 +1,4 @@
+import grades as policy
 import pandas as pd
 import pytest
 from grades import (
@@ -214,3 +215,10 @@ def test_final_grades_missing_attendance_is_zero():
     assert grades.loc["a", "Lab attendance"] == 0
     # homework and tests only
     assert grades.loc["a", "Final Grade"] == pytest.approx(80)
+
+
+def test_weights_add_up():
+    assert policy.HOMEWORK_WEIGHT + policy.TEST_WEIGHT + policy.LAB_EXERCISE_WEIGHT + policy.LAB_ATTENDANCE_WEIGHT == 100
+    assert sum(policy.EQUAL_TEST_WEIGHTS) == policy.TEST_WEIGHT
+    assert sum(policy.REWEIGHTED_TEST_WEIGHTS) == policy.TEST_WEIGHT
+    assert len(policy.EQUAL_TEST_WEIGHTS) == len(policy.REWEIGHTED_TEST_WEIGHTS) == len(policy.TEST_NAMES)

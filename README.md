@@ -72,9 +72,11 @@ Easiest to understand this by viewing the presentation.
    CANVAS_API_TOKEN=<token> uv run python grading/cli.py --attendance <SIPA 1 CSV> --attendance <SIPA 2 CSV>
    ```
 
+The script checks the data along the way. Errors, such as duplicate scores, an assignment worth zero points, or a test it can't find, stop it before anything is written. Warnings, such as students missing from a source or an assignment nobody has a score for yet, are printed in yellow and the run continues.
+
 After it runs:
 
-1. Review what it printed:
+1. Review what it printed, including any warnings:
    - **Assignments used:** confirm every assignment that should count is listed.
    - **Missing scores:** a lot for one assignment usually means its grades haven't been posted to CourseWorks yet.
    - **Students with no attendance record:** check the UNIs in the attendance sheet.
