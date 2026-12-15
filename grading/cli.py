@@ -7,11 +7,13 @@ import click
 import pandas as pd
 from canvasapi import Canvas
 from grades import apply_late_policy, categorize, final_grades
-from sources import CANVAS_URL, canvas_scores, canvas_students, gradescope_scores, labs_attended
+from sources import CANVAS_URL, canvas_scores, canvas_students, gradescope_scores, sheet_labs_attended
 
 # update these each semester
 COMBINED_COURSE_ID = 251473
 SIPA_COURSE_ID = 255881
+ATTENDANCE_SPREADSHEET_KEY = "16Cu2guhtb8o-T3YiPAqfO84wOASPj4VU_Pqn65Bhe1g"
+ATTENDANCE_WORKSHEETS = ["SIPA 1", "SIPA 2"]
 
 
 def report(title: str, data: pd.DataFrame | pd.Series | list[str]) -> None:
@@ -22,7 +24,6 @@ def report(title: str, data: pd.DataFrame | pd.Series | list[str]) -> None:
 
 
 @click.command()
-@click.option("--attendance", required=True, help="Lab attendance CSV, as a path or URL, with UNI and Sum columns.")
 @click.option(
     "--first-half-csv",
     type=click.Path(exists=True, dir_okay=False),
@@ -31,7 +32,7 @@ def report(title: str, data: pd.DataFrame | pd.Series | list[str]) -> None:
 @click.option("--combined-course", default=COMBINED_COURSE_ID, show_default=True, help="CourseWorks course ID for the first half.")
 @click.option("--sipa-course", default=SIPA_COURSE_ID, show_default=True, help="CourseWorks course ID for the SIPA sections.")
 @click.option("--output", default="pages/tmp/final_grades.csv", show_default=True, type=click.Path(dir_okay=False, path_type=Path))
-def main(attendance: str, first_half_csv: str | None, combined_course: int, sipa_course: int, output: Path) -> None:
+def main(first_half_csv: str | None, combined_course: int, sipa_course: int, output: Path) -> None:
     """Computes the SIPA sections' final grades. Needs a CourseWorks access token in the CANVAS_API_TOKEN environment variable."""
 
     token = os.environ.get("CANVAS_API_TOKEN")
@@ -51,7 +52,10 @@ def main(attendance: str, first_half_csv: str | None, combined_course: int, sipa
         first_half = canvas_scores(canvas.get_course(combined_course), students)
 
     scores = pd.concat([first_half, second_half], ignore_index=True)
-    attended = labs_attended(attendance)
+    try:
+        attended = sheet_labs_attended(ATTENDANCE_SPREADSHEET_KEY, ATTENDANCE_WORKSHEETS)
+    except PermissionError:
+        raise click.ClickException("Your gspread login can't open the attendance sheet. See the Final grades section of the README.") from None
 
     graded = scores[scores["assignment"].map(categorize).notna()]
     report("Assignments used", sorted(graded["assignment"].unique()))

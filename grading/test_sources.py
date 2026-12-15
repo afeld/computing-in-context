@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
-from sources import canvas_to_scores, gradescope_scores, labs_attended
+from sources import canvas_to_scores, count_labs_attended, gradescope_scores
 
 
 def test_canvas_to_scores():
@@ -54,7 +54,18 @@ def test_gradescope_scores(tmp_path: Path):
     assert scores.loc[0, "lateness"] == pd.Timedelta(hours=26, minutes=30)
 
 
-def test_labs_attended(tmp_path: Path):
-    csv = tmp_path / "attendance.csv"
-    csv.write_text("UNI,Name,Sum\nabc1234,A B,11\nxyz9876,C D,\n")
-    assert labs_attended(str(csv)).to_dict() == {"abc1234": 11, "xyz9876": 0}
+def test_count_labs_attended():
+    section_1 = [
+        ["UNI", "Student Name", "9/10-11", "9/17-18", "", "Total"],
+        ["abc1234", "A B", "TRUE", "TRUE", "", "2"],
+        ["xyz9876", "C D", "FALSE", "TRUE", "", "1"],
+        ["", "", "FALSE", "FALSE", "", ""],
+    ]
+    section_2 = [
+        ["typo", "Student Name", "9/10-11", "9/17-18", "", "Total"],
+        ["def5555", "E F", "FALSE", "FALSE", "", "0"],
+        # attended section 2 once
+        ["xyz9876", "C D", "TRUE", "FALSE", "", "1"],
+    ]
+
+    assert count_labs_attended([section_1, section_2]).to_dict() == {"abc1234": 2, "def5555": 0, "xyz9876": 2}

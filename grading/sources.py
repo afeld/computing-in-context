@@ -1,12 +1,17 @@
 """Loaders that turn CourseWorks (Canvas), Gradescope, and attendance data into the long scores format that grades.py expects."""
 
+import re
 from typing import Any
 
+import gspread
 import pandas as pd
 from canvasapi.course import Course
 from grades import categorize
 
 CANVAS_URL = "https://courseworks2.columbia.edu"
+# attendance columns are headed by dates, like "9/10-11"
+SESSION_COLUMN = re.compile(r"^\d+/\d+")
+TIMEOUT_SECONDS = 30
 SCORE_COLUMNS = ["uni", "assignment", "score", "max_points", "lateness", "due"]
 
 
@@ -79,11 +84,33 @@ def gradescope_scores(path: str) -> pd.DataFrame:
     return _scores_frame(rows)
 
 
-def labs_attended(path_or_url: str, uni_column: str = "UNI", count_column: str = "Sum") -> pd.Series:
-    """The number of labs each student attended, from a CSV (file or URL) with one row per student."""
+def sheet_labs_attended(spreadsheet_key: str, worksheet_titles: list[str]) -> pd.Series:
+    """The number of labs each student attended, from the lab attendance Google Sheet. Uses gspread's OAuth login."""
 
-    attendance = pd.read_csv(path_or_url, dtype={uni_column: str})
-    return pd.to_numeric(attendance.set_index(uni_column)[count_column]).fillna(0)
+    # a separate login file, so this can use a different Google account (e.g. Columbia) than other gspread projects
+    authorized_user = gspread.auth.DEFAULT_CONFIG_DIR / "computing_in_context_authorized_user.json"
+    client = gspread.oauth(scopes=gspread.auth.READONLY_SCOPES, authorized_user_filename=authorized_user)
+    client.set_timeout(TIMEOUT_SECONDS)
+    spreadsheet = client.open_by_key(spreadsheet_key)
+    worksheets = [spreadsheet.worksheet(title).get_all_values() for title in worksheet_titles]
+    return count_labs_attended(worksheets)
+
+
+def count_labs_attended(worksheets: list[list[list[str]]]) -> pd.Series:
+    """The number of checked-off sessions per student, from worksheets with UNIs in the first column and a checkbox column per session."""
+
+    counts = []
+    for header, *rows in worksheets:
+        sessions = [i for i, title in enumerate(header) if SESSION_COLUMN.match(title)]
+        for row in rows:
+            # the UNI column's header isn't consistent, so go by position
+            uni = row[0].strip()
+            if uni:
+                counts.append((uni, sum(row[i] == "TRUE" for i in sessions)))
+
+    attended = pd.DataFrame(counts, columns=["uni", "attended"])
+    # someone who went to the other section's lab shows up in both
+    return attended.groupby("uni")["attended"].sum()
 
 
 def _scores_frame(rows: list[dict]) -> pd.DataFrame:
