@@ -6,6 +6,7 @@ project:
   github: afeld/computing-in-context
   license: CC0-1.0
   plugins:
+    - html_comments.mjs
     - https://github.com/afeld/myst-slides/releases/download/v0.2.0/slides.mjs
     - https://raw.githubusercontent.com/afeld/python-public-policy/refs/heads/main/extras/myst/strikethrough.mjs
   toc:
