@@ -1,5 +1,6 @@
 import pandas as pd
 from checks import Findings, check_attendance, check_grades, check_roster, check_scores, check_source_coverage
+from grades import combine_test_versions
 
 
 def scores_frame(rows: list[tuple]) -> pd.DataFrame:
@@ -61,9 +62,9 @@ def test_scores_worth_nothing():
     assert check_scores(scores_frame(rows)).errors == ["Worth zero or no points, so they can't count: Homework 3"]
 
 
-def test_scores_test_matched_twice():
-    rows = complete_scores(["a"]) + [("a", "Midterm", 80, 100)]
-    assert check_scores(scores_frame(rows)).errors == ["More than one assignment counts as Test 2: Midterm, Test 2"]
+def test_scores_on_two_versions_of_a_test():
+    rows = complete_scores(["a"]) + [("a", "Test 2 Form B", 80, 100)]
+    assert check_scores(combine_test_versions(scores_frame(rows))).errors == ["More than one score for: a on Test 2"]
 
 
 def test_scores_missing_test():

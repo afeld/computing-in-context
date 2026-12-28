@@ -50,7 +50,7 @@ def check_scores(scores: pd.DataFrame) -> Findings:
     """Problems with the combined scores, before grades are computed."""
 
     graded = scores.assign(category=scores["assignment"].map(categorize)).dropna(subset=["category"])
-    return _invalid_scores(graded) + _test_matches(graded) + _lab_count(graded) + _unusual_scores(graded)
+    return _invalid_scores(graded) + _missing_tests(graded) + _lab_count(graded) + _unusual_scores(graded)
 
 
 def _invalid_scores(graded: pd.DataFrame) -> Findings:
@@ -69,17 +69,11 @@ def _invalid_scores(graded: pd.DataFrame) -> Findings:
     return findings
 
 
-def _test_matches(graded: pd.DataFrame) -> Findings:
-    """Each test should match exactly one assignment, since a test's scores get added together."""
-
-    findings = Findings()
-    for test in TEST_NAMES:
-        names = graded.loc[graded["category"] == test, "assignment"].unique()
-        if len(names) == 0:
-            findings.errors.append(f"No assignment counts as {test}. Check CATEGORY_PATTERNS in grades.py against the assignment names.")
-        elif len(names) > 1:
-            findings.errors.append(f"More than one assignment counts as {test}: {_list(names)}")
-    return findings
+def _missing_tests(graded: pd.DataFrame) -> Findings:
+    missing = [test for test in TEST_NAMES if test not in set(graded["category"])]
+    return Findings(
+        errors=[f"No assignment counts as {test}. Check CATEGORY_PATTERNS in grades.py against the assignment names." for test in missing]
+    )
 
 
 def _lab_count(graded: pd.DataFrame) -> Findings:

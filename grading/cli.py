@@ -9,7 +9,7 @@ import pandas as pd
 from canvasapi import Canvas
 from canvasapi.course import Course
 from checks import Findings, check_attendance, check_grades, check_roster, check_scores, check_source_coverage
-from grades import apply_late_policy, categorize, final_grades
+from grades import apply_late_policy, categorize, combine_test_versions, final_grades
 from sources import CANVAS_URL, canvas_scores, canvas_students, csv_labs_attended, gradescope_scores
 
 # update these each semester
@@ -64,9 +64,13 @@ def load_first_half(
     return scores, check_source_coverage(scores, unis, "the combined course's scores")
 
 
-def report_scores(scores: pd.DataFrame) -> None:
+def report_assignments(scores: pd.DataFrame) -> None:
+    names = scores["assignment"].unique()
+    report("Assignments used", sorted(name for name in names if categorize(name)))
+
+
+def report_missing_scores(scores: pd.DataFrame) -> None:
     graded = scores[scores["assignment"].map(categorize).notna()]
-    report("Assignments used", sorted(graded["assignment"].unique()))
     report("Missing scores (counted as zero), by assignment", graded[graded["score"].isna()].groupby("assignment").size())
 
 
@@ -116,7 +120,9 @@ def main(attendance: tuple[str, ...], first_half_csv: str | None, combined_cours
     scores = pd.concat([first_half, second_half], ignore_index=True)
     attended = csv_labs_attended(list(attendance))
 
-    report_scores(scores)
+    report_assignments(scores)
+    scores = combine_test_versions(scores)
+    report_missing_scores(scores)
     stop_on_errors(
         check_source_coverage(second_half, unis, "the SIPA course's scores")
         + first_half_findings

@@ -5,6 +5,7 @@ from grades import (
     apply_late_policy,
     attendance_percent,
     categorize,
+    combine_test_versions,
     final_grades,
     homework_percent,
     lab_exercise_percent,
@@ -222,3 +223,21 @@ def test_weights_add_up():
     assert sum(policy.EQUAL_TEST_WEIGHTS) == policy.TEST_WEIGHT
     assert sum(policy.REWEIGHTED_TEST_WEIGHTS) == policy.TEST_WEIGHT
     assert len(policy.EQUAL_TEST_WEIGHTS) == len(policy.REWEIGHTED_TEST_WEIGHTS) == len(policy.TEST_NAMES)
+
+
+def test_combine_test_versions():
+    scores = scores_frame(
+        [
+            ("a", "Test 1 Form A", None, 25),
+            ("a", "Test 1 Form B", 20, 25),
+            ("b", "Test 1 Form A", None, 25),
+            ("b", "Test 1 Form B", None, 25),
+            ("b", "HW1", None, 10),
+        ]
+    )
+
+    combined = combine_test_versions(scores)
+
+    assert combined[["uni", "assignment"]].values.tolist() == [["a", "Test 1"], ["b", "Test 1"], ["b", "HW1"]]
+    # b didn't take any version, which still counts as a missing score
+    assert combined["score"].isna().tolist() == [False, True, True]

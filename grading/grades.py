@@ -110,6 +110,21 @@ def homework_percent(scores: pd.DataFrame) -> pd.Series:
     return percents.groupby("uni").mean()
 
 
+def combine_test_versions(scores: pd.DataFrame) -> pd.DataFrame:
+    """Scores with each test's versions (Form A/B, Make Up, etc.) under one name, keeping the version each student took."""
+
+    categories = scores["assignment"].map(categorize)
+    is_test = categories.isin(TEST_NAMES)
+    combined = scores.assign(assignment=categories.where(is_test, scores["assignment"]))
+
+    by_student = combined.groupby(["uni", "assignment"])["score"]
+    took_a_version = by_student.transform("count") > 0
+    # keep one row for students who didn't take any version, so they show up as missing a score
+    repeated = combined.duplicated(["uni", "assignment"])
+    not_taken = is_test & combined["score"].isna() & (took_a_version | repeated)
+    return combined[~not_taken].reset_index(drop=True)
+
+
 def weighted_tests_percent(scores: pd.DataFrame) -> pd.Series:
     """Each student's weighted test percentage."""
 
