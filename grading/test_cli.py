@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import cli
 import pandas as pd
@@ -84,3 +85,13 @@ def test_main_missing_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert "No assignment counts as Test 2" in result.output
     assert not (tmp_path / "out.csv").exists()
     assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_first_half_csv_only_keeps_sipa_students(tmp_path: Path):
+    export = tmp_path / "first_half.csv"
+    export.write_text("SID,HW1,HW1 - Max Points\nabc1234,9,10\nother99,10,10\n")
+
+    scores, findings = cli.load_first_half(Mock(), cli.COMBINED_COURSE_ID, [], {"abc1234"}, str(export))
+
+    assert scores["uni"].tolist() == ["abc1234"]
+    assert findings.warnings == []
