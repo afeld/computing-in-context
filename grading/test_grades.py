@@ -9,6 +9,7 @@ from grades import (
     final_grades,
     homework_percent,
     lab_exercise_percent,
+    scores_by_assignment,
     weighted_tests_percent,
 )
 
@@ -261,3 +262,34 @@ def test_tests_tie_is_not_an_improvement():
     # both 88%, but 17.6 / 20 * 100 is slightly more in floating point
     scores = scores_frame([("a", "Test 1", 22, 25), ("a", "Test 2", 17.6, 20), ("a", "Test 3", 100, 100)])
     assert weighted_tests_percent(scores)["a"] == pytest.approx((88 + 88 + 100) / 3)
+
+
+def test_scores_by_assignment():
+    scores = scores_frame(
+        [
+            ("b", "Lab 10", 2, 2),
+            ("b", "Lab 2", None, 2),
+            ("b", "Test 1", 20, 25),
+            ("b", "Project 1", 90, 100),
+            ("b", "HW 3", 80, 100),
+            ("b", "Homework 1 Part 2", 70, 75),
+            ("a", "Lab 10", 0, 2),
+        ]
+    )
+
+    table = scores_by_assignment(scores, pd.Series({"a": 3, "b": 12, "dropped": 1}))
+
+    assert table.index.tolist() == ["a", "b"]
+    assert table.columns.tolist() == [
+        "Homework 1 Part 2 (out of 75)",
+        "HW 3 (out of 100)",
+        "Project 1 (out of 100)",
+        "Test 1 (out of 25)",
+        "Lab 2 (out of 2)",
+        "Lab 10 (out of 2)",
+        "Labs attended",
+    ]
+    assert table["Lab 10 (out of 2)"].tolist() == [0, 2]
+    # not submitted, as opposed to a zero
+    assert table["Lab 2 (out of 2)"].isna().all()
+    assert table["Labs attended"].tolist() == [3, 12]

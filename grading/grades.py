@@ -201,3 +201,21 @@ def final_grades(scores: pd.DataFrame, labs_attended: pd.Series) -> pd.DataFrame
         + grades["Lab attendance"] * LAB_ATTENDANCE_WEIGHT
     ) / 100
     return grades
+
+
+def _assignment_order(assignment: str) -> tuple:
+    """Sorts by homework, projects, tests, then labs, in number order."""
+
+    category = categorize(assignment)
+    groups = [assignment.startswith("Project"), category in TEST_NAMES, category == "lab"]
+    return (*reversed(groups), [int(number) for number in re.findall(r"\d+", assignment)], assignment)
+
+
+def scores_by_assignment(scores: pd.DataFrame, labs_attended: pd.Series) -> pd.DataFrame:
+    """Each student's points on every assignment and test, for looking into a grade. Blank means not submitted."""
+
+    names = sorted(scores["assignment"].unique(), key=_assignment_order)
+    labels = scores["assignment"] + " (out of " + scores["max_points"].map("{:g}".format) + ")"
+    table = scores.assign(label=labels).pivot(index="uni", columns="label", values="score")
+    ordered = labels.groupby(scores["assignment"]).unique().loc[names].explode()
+    return table[ordered.tolist()].assign(**{"Labs attended": labs_attended}).sort_index()

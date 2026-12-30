@@ -9,7 +9,7 @@ import pandas as pd
 from canvasapi import Canvas
 from canvasapi.course import Course
 from checks import Findings, check_against_courseworks, check_attendance, check_grades, check_roster, check_scores
-from grades import apply_late_policy, categorize, combine_test_versions, final_grades
+from grades import apply_late_policy, categorize, combine_test_versions, final_grades, scores_by_assignment
 from sources import CANVAS_URL, canvas_scores, canvas_students, csv_labs_attended, gradescope_scores
 
 # update these each semester
@@ -83,22 +83,24 @@ def report_not_submitted(scores: pd.DataFrame) -> None:
     report("Not submitted (counted as zero)", [f"{assignment}: {unis}" for assignment, unis in not_submitted.items()])
 
 
-def compute_grades(scores: pd.DataFrame, attended: pd.Series, unis: set[str]) -> pd.DataFrame:
-    """Applies the late policy, then computes and checks the final grades."""
-
+def reject_late_work(scores: pd.DataFrame) -> pd.DataFrame:
     scores, rejected = apply_late_policy(scores)
     report("Rejected under the late policy (counted as zero; update in Gradescope)", rejected)
+    return scores
+
+
+def compute_grades(scores: pd.DataFrame, attended: pd.Series, unis: set[str]) -> pd.DataFrame:
+    """Computes and checks the final grades."""
 
     grades = final_grades(scores, attended).round(2)
-    grades.index.name = "SID"
     report("Final grades", grades.sort_index())
     stop_on_errors(check_grades(grades, unis))
     return grades
 
 
-def write_grades(grades: pd.DataFrame, output: Path) -> None:
+def write_csv(data: pd.DataFrame, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
-    grades.to_csv(output)
+    data.to_csv(output, index_label="SID")
     click.echo(f"\nWrote {output}")
 
 
@@ -118,7 +120,13 @@ def write_grades(grades: pd.DataFrame, output: Path) -> None:
 )
 @click.option("--combined-course", default=COMBINED_COURSE_ID, show_default=True, help="CourseWorks course ID for the first half.")
 @click.option("--sipa-course", default=SIPA_COURSE_ID, show_default=True, help="CourseWorks course ID for the SIPA sections.")
-@click.option("--output", default="pages/tmp/final_percentages.csv", show_default=True, type=click.Path(dir_okay=False, path_type=Path))
+@click.option(
+    "--output",
+    default="pages/tmp/final_percentages.csv",
+    show_default=True,
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Where to write the percentages. assignment_scores.csv goes in the same folder.",
+)
 def main(
     attendance: tuple[str, ...],
     gradescope: tuple[str, ...],
@@ -143,7 +151,9 @@ def main(
 
     # anything else without a score is an error above
     report_not_submitted(scores)
-    write_grades(compute_grades(scores, attended, unis), output)
+    scores = reject_late_work(scores)
+    write_csv(compute_grades(scores, attended, unis), output)
+    write_csv(scores_by_assignment(scores, attended), output.with_name("assignment_scores.csv"))
 
 
 if __name__ == "__main__":

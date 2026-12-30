@@ -99,6 +99,10 @@ def test_main_rejects_late_work(tmp_path: Path, courses: dict[int, FakeCourse]):
     result = run(tmp_path, lateness={"Project 1": "120:00:00"})
     assert result.exit_code == 0, result.output
     assert pd.read_csv(tmp_path / "out.csv", index_col="SID").loc["abc1234", "Homework"] == pytest.approx(500 / 6, abs=0.01)
+    by_assignment = pd.read_csv(tmp_path / "assignment_scores.csv", index_col="SID")
+    assert by_assignment["Project 1 (out of 100)"].tolist() == [0]
+    assert by_assignment["Project 2 (out of 100)"].tolist() == [100]
+    assert by_assignment["Test 3 (out of 100)"].tolist() == [100]
 
 
 def test_main_ignores_gradescope_end_of_term_test(tmp_path: Path, courses: dict[int, FakeCourse]):
