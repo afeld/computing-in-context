@@ -92,18 +92,17 @@ def csv_labs_attended(paths_or_urls: list[str]) -> pd.Series:
 def count_labs_attended(worksheets: list[list[list[str]]]) -> pd.Series:
     """The number of checked-off sessions per student, from worksheets with UNIs in the first column and a checkbox column per session."""
 
-    counts = []
+    # by session, since someone who went to the other section's lab shows up in both worksheets
+    attended: dict[str, set[str]] = {}
     for header, *rows in worksheets:
         sessions = [i for i, title in enumerate(header) if SESSION_COLUMN.match(title)]
         for row in rows:
             # the UNI column's header isn't consistent, so go by position
             uni = row[0].strip()
             if uni:
-                counts.append((uni, sum(row[i] == "TRUE" for i in sessions)))
+                attended.setdefault(uni, set()).update(header[i] for i in sessions if row[i] == "TRUE")
 
-    attended = pd.DataFrame(counts, columns=["uni", "attended"])
-    # someone who went to the other section's lab shows up in both
-    return attended.groupby("uni")["attended"].sum()
+    return pd.Series({uni: len(sessions) for uni, sessions in attended.items()}, name="attended", dtype=int)
 
 
 def _scores_frame(rows: list[dict]) -> pd.DataFrame:

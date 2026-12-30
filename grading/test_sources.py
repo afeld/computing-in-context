@@ -78,3 +78,11 @@ def test_csv_labs_attended(tmp_path: Path):
     section_2.write_text("typo,Student Name,9/10-11,9/17-18,,Total\nxyz9876,C D,TRUE,FALSE,,1\n")
 
     assert csv_labs_attended([str(section_1), str(section_2)]).to_dict() == {"abc1234": 2, "xyz9876": 1}
+
+
+def test_count_labs_attended_same_session_in_both_sections():
+    header = ["UNI", "Student Name", "9/10-11", "9/17-18"]
+    section_1 = [header, ["abc1234", "A B", "TRUE", "FALSE"]]
+    section_2 = [header, ["abc1234", "A B", "TRUE", "TRUE"]]
+
+    assert count_labs_attended([section_1, section_2]).to_dict() == {"abc1234": 2}
