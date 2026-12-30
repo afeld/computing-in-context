@@ -7,6 +7,8 @@ import pandas as pd
 from grades import HOMEWORK_COUNT, LAB_COUNT, TEST_NAMES, base_assignment, categorize
 
 UNI = re.compile(r"^[a-z]{2,3}\d{1,4}$")
+# CourseWorks rounds scores
+SCORE_TOLERANCE = 0.01
 
 
 @dataclass
@@ -50,14 +52,7 @@ def check_scores(scores: pd.DataFrame, unis: set[str]) -> Findings:
     """Problems with the combined scores, before grades are computed. Every student needs a score on everything they submitted."""
 
     graded = scores.assign(category=scores["assignment"].map(categorize)).dropna(subset=["category"])
-    return (
-        _invalid_scores(graded)
-        + _missing_tests(graded)
-        + _missing_assignments(graded)
-        + _missing_scores(graded, unis)
-        + _unusual_scores(graded)
-        + _missing_submission_times(graded)
-    )
+    return _invalid_scores(graded) + _missing_tests(graded) + _missing_assignments(graded) + _missing_scores(graded, unis) + _unusual_scores(graded)
 
 
 def _invalid_scores(graded: pd.DataFrame) -> Findings:
@@ -103,13 +98,13 @@ def _missing_scores(graded: pd.DataFrame, unis: set[str]) -> Findings:
     for assignment, scores in graded.groupby("assignment"):
         no_record = unis - set(scores["uni"])
         if no_record:
-            findings.errors.append(f"No record of {assignment} (excused, or missing from the data?) for: {_list(no_record)}")
+            findings.errors.append(f"No record of {assignment} (missing from the data?) for: {_list(no_record)}")
 
         blank = scores["score"].isna()
         # lateness is only set for work that was submitted
         ungraded = scores[blank & scores["lateness"].notna()]
         if blank.all():
-            findings.errors.append(f"No scores for anyone (not graded or posted yet?): {assignment}")
+            findings.errors.append(f"No scores for anyone (not graded yet?): {assignment}")
         elif not ungraded.empty:
             findings.errors.append(f"Submitted but not graded on {assignment}: {_list(ungraded['uni'])}")
     return findings
@@ -122,23 +117,45 @@ def _unusual_scores(graded: pd.DataFrame) -> Findings:
     return Findings(warnings=[f"Scores above the maximum (extra credit?): {_pairs(extra)}"] if not extra.empty else [])
 
 
-def _missing_submission_times(graded: pd.DataFrame) -> Findings:
-    """Assignments with scores but no lateness for anyone, which would all look on time."""
+def check_against_courseworks(gradescope: pd.DataFrame, courseworks: pd.DataFrame) -> Findings:
+    """Differences between the scores in Gradescope and what was posted to CourseWorks."""
 
-    scored = graded[graded["category"].isin(["homework", "lab"]) & graded["score"].notna()]
-    unknown = scored.groupby("assignment")["lateness"].count().loc[lambda counts: counts == 0]
-    if unknown.empty:
+    findings = Findings()
+    excused = courseworks[courseworks["excused"]]
+    if not excused.empty:
+        findings.errors.append(f"Excused in CourseWorks, which Gradescope doesn't know about: {_pairs(excused)}")
+
+    posted = courseworks[["uni", "assignment", "score"]].rename(columns={"score": "posted"})
+    both = gradescope.merge(posted, on=["uni", "assignment"], how="left")
+    # not submitting counts as zero, so it's the same as a posted zero
+    different = both[both["posted"].notna() & ((both["score"].fillna(0) - both["posted"]).abs() > SCORE_TOLERANCE)]
+    if not different.empty:
+        details = [
+            f"{uni} on {assignment} ({_score(score)} vs. {_score(posted)})"
+            for uni, assignment, score, posted in different[["uni", "assignment", "score", "posted"]].itertuples(index=False)
+        ]
+        findings.errors.append(f"Different scores in Gradescope and CourseWorks (old export, or needs reposting?): {_list(details)}")
+    return findings + _not_posted(both)
+
+
+def _score(score: float) -> str:
+    return "none" if pd.isna(score) else f"{score:g}"
+
+
+def _not_posted(both: pd.DataFrame) -> Findings:
+    """Assignments with Gradescope scores that aren't in CourseWorks."""
+
+    descriptions = []
+    for assignment, scores in both[both["score"].notna()].groupby("assignment"):
+        missing = scores.loc[scores["posted"].isna(), "uni"]
+        if len(missing) == len(scores):
+            descriptions.append(assignment)
+        elif len(missing):
+            descriptions.append(f"{assignment} (only {_list(missing)})")
+    if not descriptions:
         return Findings()
-    return Findings(
-        warnings=[f"No submission times, so late work can't be caught (pass --first-half-csv and --lateness-csv): {_list(unknown.index)}"]
-    )
-
-
-def check_source_coverage(scores: pd.DataFrame, unis: set[str], source: str) -> Findings:
-    """Students missing from one source of scores, such as a Gradescope export."""
-
-    missing = unis - set(scores["uni"])
-    return Findings(warnings=[f"Students missing from {source}: {_list(missing)}"] if missing else [])
+    explanation = "Not posted to CourseWorks, so students can't see them there and they weren't compared"
+    return Findings(warnings=[f"{explanation}: {', '.join(descriptions)}"])
 
 
 def check_attendance(labs_attended: pd.Series, unis: set[str]) -> Findings:

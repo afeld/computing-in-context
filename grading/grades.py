@@ -4,10 +4,10 @@ Scores come in as a long DataFrame, one row per student per assignment, with col
 
 - `uni`
 - `assignment`: name as it appears in CourseWorks or Gradescope
-- `score`: points earned; missing means not submitted/graded, which counts as zero
+- `score`: points earned; missing means not submitted, which counts as zero
 - `max_points`
 - `lateness`: a Timedelta; zero or NaT if on time or not submitted
-- `due`: used to order assignments for the late policy; NaT sorts first, keeping the input order
+- `due`: used to order assignments for the late policy; only needed for late work
 """
 
 import math

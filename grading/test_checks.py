@@ -1,5 +1,5 @@
 import pandas as pd
-from checks import Findings, check_attendance, check_grades, check_roster, check_scores, check_source_coverage
+from checks import Findings, check_against_courseworks, check_attendance, check_grades, check_roster, check_scores
 from grades import combine_test_versions
 
 
@@ -107,24 +107,51 @@ def test_scores_submitted_but_not_graded():
 def test_scores_missing_for_everyone():
     rows = [row for row in complete_scores(["a", "b"]) if row[1] != "Project 2"]
     rows += [("a", "Project 2", None, 100), ("b", "Project 2", None, 100)]
-    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["No scores for anyone (not graded or posted yet?): Project 2"]
+    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["No scores for anyone (not graded yet?): Project 2"]
 
 
 def test_scores_no_record():
     rows = [row for row in complete_scores(["a", "b"]) if row[:2] != ("b", "Lab 3")]
-    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["No record of Lab 3 (excused, or missing from the data?) for: b"]
+    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["No record of Lab 3 (missing from the data?) for: b"]
 
 
 def test_scores_student_missing_entirely():
     errors = check_scores(scores_frame(complete_scores(["a"])), {"a", "b"}).errors
     assert len(errors) == 6 + 3 + 12
-    assert "No record of HW1 (excused, or missing from the data?) for: b" in errors
+    assert "No record of HW1 (missing from the data?) for: b" in errors
 
 
-def test_source_coverage():
-    first_half = scores_frame([("a", "HW1", 10, 10)])
-    assert check_source_coverage(first_half, {"a", "b"}, "the first-half Gradescope export").warnings == [
-        "Students missing from the first-half Gradescope export: b"
+def courseworks_frame(rows: list[tuple], excused: bool = False) -> pd.DataFrame:
+    return scores_frame(rows).assign(excused=excused)
+
+
+def test_courseworks_matches():
+    gradescope = scores_frame([("a", "Lab 8", 2, 2), ("b", "Lab 8", None, 2)])
+    # zero is the same as not submitting
+    courseworks = courseworks_frame([("a", "Lab 8", 2, 2), ("b", "Lab 8", 0, 2), ("a", "Test 3", 90, 100)])
+    assert check_against_courseworks(gradescope, courseworks) == Findings()
+
+
+def test_courseworks_different_scores():
+    gradescope = scores_frame([("a", "Project 1", 85, 100), ("b", "Project 1", None, 100)])
+    courseworks = courseworks_frame([("a", "Project 1", 80, 100), ("b", "Project 1", 70, 100)])
+    assert check_against_courseworks(gradescope, courseworks).errors == [
+        "Different scores in Gradescope and CourseWorks (old export, or needs reposting?): a on Project 1 (85 vs. 80), b on Project 1 (none vs. 70)"
+    ]
+
+
+def test_courseworks_not_posted():
+    gradescope = scores_frame([("a", "Project 2", 90, 100), ("b", "Project 2", 80, 100), ("a", "HW1", 9, 10), ("b", "HW1", 8, 10)])
+    courseworks = courseworks_frame([("a", "Project 2", 90, 100), ("b", "Project 2", None, 100)])
+    findings = check_against_courseworks(gradescope, courseworks)
+    assert findings.errors == []
+    assert findings.warnings == ["Not posted to CourseWorks, so students can't see them there and they weren't compared: HW1, Project 2 (only b)"]
+
+
+def test_courseworks_excused():
+    courseworks = courseworks_frame([("a", "Lab 8", None, 2)], excused=True)
+    assert check_against_courseworks(scores_frame([("a", "Lab 8", None, 2)]), courseworks).errors == [
+        "Excused in CourseWorks, which Gradescope doesn't know about: a on Lab 8"
     ]
 
 
@@ -161,12 +188,3 @@ def test_grades_errors():
 def test_grades_above_100_in_a_category():
     grades = pd.DataFrame({"Homework": [101.0], "Final Grade": [90.0]}, index=["a"])
     assert check_grades(grades, {"a"}).warnings == ["Category grades above 100 (extra credit?) for: a"]
-
-
-def test_scores_without_submission_times():
-    scores = scores_frame(complete_scores(["a"]))
-    scores.loc[scores["assignment"].isin(["Lab 3", "Test 1"]), "lateness"] = pd.NaT
-    # tests don't have a late policy
-    assert check_scores(scores, {"a"}).warnings == [
-        "No submission times, so late work can't be caught (pass --first-half-csv and --lateness-csv): Lab 3"
-    ]

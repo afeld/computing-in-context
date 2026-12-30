@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
-from sources import add_lateness, canvas_to_scores, count_labs_attended, csv_labs_attended, gradescope_scores
+from sources import canvas_to_scores, count_labs_attended, csv_labs_attended, gradescope_scores
 
 
 def test_canvas_to_scores():
@@ -31,11 +31,11 @@ def test_canvas_to_scores():
     assert scores.loc[0, "due"] == pd.Timestamp("2026-11-14T04:59:59Z")
 
 
-def test_canvas_to_scores_skips_excused():
+def test_canvas_to_scores_excused():
     students = [SimpleNamespace(id=1, login_id="abc1234")]
     assignments = [SimpleNamespace(id=10, name="Lab 1", points_possible=2, published=True, due_at=None)]
     submissions = [SimpleNamespace(user_id=1, assignment_id=10, score=None, submitted_at=None, seconds_late=0, excused=True)]
-    assert canvas_to_scores(students, assignments, submissions).empty
+    assert canvas_to_scores(students, assignments, submissions)["excused"].tolist() == [True]
 
 
 def test_gradescope_scores(tmp_path: Path):
@@ -52,6 +52,8 @@ def test_gradescope_scores(tmp_path: Path):
     assert pd.isna(scores["score"].tolist()[1])
     assert scores["max_points"].tolist() == [25, 2]
     assert scores.loc[0, "lateness"] == pd.Timedelta(hours=26, minutes=30)
+    # 26.5 hours before it was submitted
+    assert scores.loc[0, "due"] == pd.Timestamp("2026-09-17 21:30:00-04:00")
     # not submitted, though Gradescope still gives it a lateness of zero
     assert scores["lateness"].isna().tolist() == [False, True]
 
@@ -88,25 +90,3 @@ def test_count_labs_attended_same_session_in_both_sections():
     section_2 = [header, ["abc1234", "A B", "TRUE", "TRUE"]]
 
     assert count_labs_attended([section_1, section_2]).to_dict() == {"abc1234": 2}
-
-
-def test_add_lateness(tmp_path: Path):
-    scores = pd.DataFrame(
-        {
-            "uni": ["abc1234", "abc1234", "xyz9876"],
-            "assignment": ["Lab 8", "Project 1", "Lab 8"],
-            "score": [2.0, 90.0, 1.0],
-            "lateness": pd.Series([None, None, None], dtype="timedelta64[ns]"),
-        }
-    )
-    export = tmp_path / "second_half.csv"
-    export.write_text(
-        "SID,Lab 8,Lab 8 - Max Points,Lab 8 - Submission Time,Lab 8 - Lateness (H:M:S)\nabc1234,0,2,2026-11-04 19:00:00 -0500,25:00:00\n"
-    )
-
-    updated = add_lateness(scores, str(export))
-
-    assert updated["lateness"].iloc[0] == pd.Timedelta(hours=25)
-    assert updated["lateness"].isna().tolist() == [False, True, True]
-    # only the lateness comes from the export
-    assert updated["score"].tolist() == [2, 90, 1]

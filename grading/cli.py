@@ -8,13 +8,16 @@ import click
 import pandas as pd
 from canvasapi import Canvas
 from canvasapi.course import Course
-from checks import Findings, check_attendance, check_grades, check_roster, check_scores, check_source_coverage
+from checks import Findings, check_against_courseworks, check_attendance, check_grades, check_roster, check_scores
 from grades import apply_late_policy, categorize, combine_test_versions, final_grades
-from sources import CANVAS_URL, add_lateness, canvas_scores, canvas_students, csv_labs_attended, gradescope_scores
+from sources import CANVAS_URL, canvas_scores, canvas_students, csv_labs_attended, gradescope_scores
 
 # update these each semester
 COMBINED_COURSE_ID = 251473
 SIPA_COURSE_ID = 255881
+
+# the end-of-term test is given in CourseWorks; everything else is graded in Gradescope
+COURSEWORKS_TEST = "Test 3"
 
 
 def report(title: str, data: pd.DataFrame | pd.Series | list[str]) -> None:
@@ -49,19 +52,24 @@ def load_roster(sipa: Course) -> tuple[list[Any], set[str]]:
     return students, set(roster)
 
 
-def load_first_half(
-    canvas: Canvas, combined_course: int, students: list[Any], unis: set[str], first_half_csv: str | None
-) -> tuple[pd.DataFrame, Findings]:
-    """First-half scores, from a Gradescope export if given, otherwise from the combined CourseWorks course."""
+def load_gradescope(paths: tuple[str, ...], unis: set[str]) -> pd.DataFrame:
+    """Scores that count toward the SIPA grade, from both halves' exports."""
 
-    if first_half_csv:
-        scores = gradescope_scores(first_half_csv)
-        # the export has every context's students
-        scores = scores[scores["uni"].isin(unis)]
-        return scores, check_source_coverage(scores, unis, "the first-half Gradescope export")
+    scores = pd.concat([gradescope_scores(path) for path in paths], ignore_index=True)
+    # the combined course has every context's students and assignments
+    return scores[scores["uni"].isin(unis) & scores["assignment"].map(categorize).notna()]
 
-    scores = canvas_scores(canvas.get_course(combined_course), students)
-    return scores, check_source_coverage(scores, unis, "the combined course's scores")
+
+def combine_sources(gradescope: pd.DataFrame, courseworks: pd.DataFrame) -> pd.DataFrame:
+    """Gradescope's scores, plus CourseWorks's for the test that's given there."""
+
+    return pd.concat(
+        [
+            gradescope[gradescope["assignment"].map(categorize) != COURSEWORKS_TEST],
+            courseworks[courseworks["assignment"].map(categorize) == COURSEWORKS_TEST],
+        ],
+        ignore_index=True,
+    )
 
 
 def report_assignments(scores: pd.DataFrame) -> None:
@@ -102,22 +110,18 @@ def write_grades(grades: pd.DataFrame, output: Path) -> None:
     help="CSV export (path or URL) of a SIPA tab of the lab attendance sheet. Repeat for each section.",
 )
 @click.option(
-    "--first-half-csv",
+    "--gradescope",
+    required=True,
+    multiple=True,
     type=click.Path(exists=True, dir_okay=False),
-    help='Gradescope "Download Grades" CSV for the combined course. Used for first-half scores and lateness, instead of CourseWorks.',
-)
-@click.option(
-    "--lateness-csv",
-    type=click.Path(exists=True, dir_okay=False),
-    help='Gradescope "Download Grades" CSV for the SIPA course. Only used for lateness, which CourseWorks doesn\'t have. Scores still come from CourseWorks.',
+    help='Gradescope "Download Grades" CSV. Repeat for the combined (first half) and SIPA (second half) courses.',
 )
 @click.option("--combined-course", default=COMBINED_COURSE_ID, show_default=True, help="CourseWorks course ID for the first half.")
 @click.option("--sipa-course", default=SIPA_COURSE_ID, show_default=True, help="CourseWorks course ID for the SIPA sections.")
 @click.option("--output", default="pages/tmp/final_grades.csv", show_default=True, type=click.Path(dir_okay=False, path_type=Path))
 def main(
     attendance: tuple[str, ...],
-    first_half_csv: str | None,
-    lateness_csv: str | None,
+    gradescope: tuple[str, ...],
     combined_course: int,
     sipa_course: int,
     output: Path,
@@ -128,21 +132,14 @@ def main(
     sipa = canvas.get_course(sipa_course)
     students, unis = load_roster(sipa)
 
-    second_half = canvas_scores(sipa, students)
-    if lateness_csv:
-        second_half = add_lateness(second_half, lateness_csv)
-    first_half, first_half_findings = load_first_half(canvas, combined_course, students, unis, first_half_csv)
-    scores = pd.concat([first_half, second_half], ignore_index=True)
+    gradescope_data = load_gradescope(gradescope, unis)
+    courseworks_data = pd.concat([canvas_scores(canvas.get_course(combined_course), students), canvas_scores(sipa, students)], ignore_index=True)
+    scores = combine_sources(gradescope_data, courseworks_data)
     attended = csv_labs_attended(list(attendance))
 
     report_assignments(scores)
     scores = combine_test_versions(scores)
-    stop_on_errors(
-        check_source_coverage(second_half, unis, "the SIPA course's scores")
-        + first_half_findings
-        + check_scores(scores, unis)
-        + check_attendance(attended, unis)
-    )
+    stop_on_errors(check_scores(scores, unis) + check_against_courseworks(gradescope_data, courseworks_data) + check_attendance(attended, unis))
 
     # anything else without a score is an error above
     report_not_submitted(scores)
