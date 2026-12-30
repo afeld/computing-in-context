@@ -62,7 +62,7 @@ Easiest to understand this by viewing the presentation.
 
 ## Final grades
 
-[`grading/`](grading/) computes the SIPA sections' final grades, following the grading policy on the combined CourseWorks course's Course Information page. Scores come from Gradescope, aside from the end-of-term test, which is given in CourseWorks (Canvas). It compares them to what's posted in CourseWorks, applies the late policy, and writes `pages/tmp/final_grades.csv` for [`curve.ipynb`](pages/curve.ipynb).
+[`grading/`](grading/) computes the SIPA sections' final grades, following the grading policy on the combined CourseWorks course's Course Information page. Scores come from Gradescope, aside from the end-of-term test, which is given in CourseWorks (Canvas). It compares them to what's posted in CourseWorks, applies the late policy, and writes `pages/tmp/final_percentages.csv` for [`curve.ipynb`](pages/curve.ipynb).
 
 1. In CourseWorks, go to Account → Settings → New Access Token and create a token.
 1. In the lab staffing and attendance Google Sheet, download each SIPA tab (`SIPA 1`, `SIPA 2`) via File → Download → Comma Separated Values.
@@ -88,8 +88,8 @@ After it runs:
    - **Not submitted:** check for anyone unexpected.
    - **Rejected under the late policy:** labs aren't accepted late at all, so check the `lateness` column for near misses. Zero the rejected work in Gradescope, so students see it, and the data stays consistent.
 1. If anything changed, run the script again.
-1. Open [`pages/curve.ipynb`](pages/curve.ipynb) (`make lab`) and run all cells. It reads `pages/tmp/final_grades.csv`, adjusts the letter grade cutoffs to meet SIPA's GPA range, and writes `pages/tmp/grades.csv` with each UNI's letter grade.
+1. Open [`pages/curve.ipynb`](pages/curve.ipynb) (`make lab`) and run all cells. It reads `pages/tmp/final_percentages.csv`, adjusts the letter grade cutoffs to meet SIPA's GPA range, and writes `pages/tmp/letter_grades.csv` with each UNI's letter grade.
 1. Commit `curve.ipynb`, so the published site shows the new cutoffs to students. The scores stay out of Git, since `tmp/` is ignored.
-1. Upload `pages/tmp/grades.csv` to SSOL, via Submit Grades to SSOL in CourseWorks.
+1. Upload `pages/tmp/letter_grades.csv` to SSOL, via Submit Grades to SSOL in CourseWorks.
 
 Each semester, update the course IDs in [`grading/cli.py`](grading/cli.py), and check the weights and assignment name patterns in [`grading/grades.py`](grading/grades.py) against the syllabus.

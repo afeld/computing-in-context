@@ -118,7 +118,7 @@ def write_grades(grades: pd.DataFrame, output: Path) -> None:
 )
 @click.option("--combined-course", default=COMBINED_COURSE_ID, show_default=True, help="CourseWorks course ID for the first half.")
 @click.option("--sipa-course", default=SIPA_COURSE_ID, show_default=True, help="CourseWorks course ID for the SIPA sections.")
-@click.option("--output", default="pages/tmp/final_grades.csv", show_default=True, type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--output", default="pages/tmp/final_percentages.csv", show_default=True, type=click.Path(dir_okay=False, path_type=Path))
 def main(
     attendance: tuple[str, ...],
     gradescope: tuple[str, ...],
