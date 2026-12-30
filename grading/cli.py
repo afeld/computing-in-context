@@ -103,7 +103,7 @@ def write_grades(grades: pd.DataFrame, output: Path) -> None:
 @click.option(
     "--first-half-csv",
     type=click.Path(exists=True, dir_okay=False),
-    help='Gradescope "Download Grades" CSV for the combined course. Use while the first-half scores aren\'t in CourseWorks.',
+    help='Gradescope "Download Grades" CSV for the combined course. Used for first-half scores and lateness, instead of CourseWorks.',
 )
 @click.option(
     "--lateness-csv",

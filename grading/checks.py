@@ -121,7 +121,9 @@ def _missing_submission_times(graded: pd.DataFrame) -> Findings:
     unknown = scored.groupby("assignment")["lateness"].count().loc[lambda counts: counts == 0]
     if unknown.empty:
         return Findings()
-    return Findings(warnings=[f"No submission times, so late work can't be caught (pass --lateness-csv): {_list(unknown.index)}"])
+    return Findings(
+        warnings=[f"No submission times, so late work can't be caught (pass --first-half-csv and --lateness-csv): {_list(unknown.index)}"]
+    )
 
 
 def check_source_coverage(scores: pd.DataFrame, unis: set[str], source: str) -> Findings:

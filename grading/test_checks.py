@@ -140,4 +140,4 @@ def test_scores_without_submission_times():
     scores = scores_frame(complete_scores(["a"]))
     scores.loc[scores["assignment"].isin(["Lab 3", "Test 1"]), "lateness"] = pd.NaT
     # tests don't have a late policy
-    assert check_scores(scores).warnings == ["No submission times, so late work can't be caught (pass --lateness-csv): Lab 3"]
+    assert check_scores(scores).warnings == ["No submission times, so late work can't be caught (pass --first-half-csv and --lateness-csv): Lab 3"]

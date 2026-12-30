@@ -66,11 +66,13 @@ Easiest to understand this by viewing the presentation.
 
 1. In CourseWorks, go to Account → Settings → New Access Token and create a token.
 1. In the lab staffing and attendance Google Sheet, download each SIPA tab (`SIPA 1`, `SIPA 2`) via File → Download → Comma Separated Values.
-1. In the SIPA Gradescope course, go to Assignments → Download Grades → Download CSV. It's needed for lateness, since Gradescope doesn't send submission times to CourseWorks.
+1. Each half of the semester has its own Gradescope course. In both, go to Assignments → Download Grades → Download CSV. They're needed for lateness, since Gradescope doesn't send submission times to CourseWorks.
+   - **Combined course (first half):** used for scores and lateness.
+   - **SIPA course (second half):** only used for lateness. Scores come from CourseWorks.
 1. Run:
 
    ```sh
-   CANVAS_API_TOKEN=<token> uv run python grading/cli.py --attendance <SIPA 1 CSV> --attendance <SIPA 2 CSV> --lateness-csv <Gradescope CSV>
+   CANVAS_API_TOKEN=<token> uv run python grading/cli.py --attendance <SIPA 1 CSV> --attendance <SIPA 2 CSV> --first-half-csv <combined Gradescope CSV> --lateness-csv <SIPA Gradescope CSV>
    ```
 
 The script checks the data along the way. Errors, such as duplicate scores, an assignment worth zero points, or a test it can't find, stop it before anything is written. Warnings, such as students missing from a source or an assignment nobody has a score for yet, are printed in yellow and the run continues.
@@ -86,7 +88,5 @@ After it runs:
 1. Open [`pages/curve.ipynb`](pages/curve.ipynb) (`make lab`) and run all cells. It reads `pages/tmp/final_grades.csv`, adjusts the letter grade cutoffs to meet SIPA's GPA range, and writes `pages/tmp/grades.csv` with each UNI's letter grade.
 1. Commit `curve.ipynb`, so the published site shows the new cutoffs to students. The scores stay out of Git, since `tmp/` is ignored.
 1. Upload `pages/tmp/grades.csv` to SSOL, via Submit Grades to SSOL in CourseWorks.
-
-If the first-half scores haven't made it from Gradescope to CourseWorks, pass a Gradescope "Download Grades" export from the combined course with `--first-half-csv <path>`.
 
 Each semester, update the course IDs in [`grading/cli.py`](grading/cli.py), and check the weights and assignment name patterns in [`grading/grades.py`](grading/grades.py) against the syllabus.
