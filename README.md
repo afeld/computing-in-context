@@ -80,7 +80,7 @@ After it runs:
    - **Assignments used:** confirm every assignment that should count is listed.
    - **Missing scores:** a lot for one assignment usually means its grades haven't been posted to CourseWorks yet.
    - **Students with no attendance record:** check the UNIs in the attendance sheet.
-   - **Rejected under the late policy:** zero those in Gradescope, so students see it, and the data stays consistent.
+   - **Rejected under the late policy:** labs aren't accepted late at all, so check the `lateness` column for near misses. Zero the rejected work in Gradescope, so students see it, and the data stays consistent.
 1. If anything changed, run the script again.
 1. Open [`pages/curve.ipynb`](pages/curve.ipynb) (`make lab`) and run all cells. It reads `pages/tmp/final_grades.csv`, adjusts the letter grade cutoffs to meet SIPA's GPA range, and writes `pages/tmp/grades.csv` with each UNI's letter grade.
 1. Commit `curve.ipynb`, so the published site shows the new cutoffs to students. The scores stay out of Git, since `tmp/` is ignored.

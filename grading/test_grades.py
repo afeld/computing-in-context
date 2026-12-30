@@ -174,10 +174,17 @@ def test_late_policy_rejects_once_grace_days_run_out():
     assert rejected["assignment"].tolist() == ["HW3"]
 
 
-def test_late_policy_ignores_labs_and_tests():
-    scores = scores_frame([("a", "Lab 1", 2, 2, 20), ("a", "Test 1", 90, 100, 20)])
+def test_late_policy_rejects_late_labs_without_using_grace_days():
+    scores = scores_frame([("a", "Lab 1", 2, 2, 0.01), ("a", "HW1", 10, 10, 4), ("a", "HW2", 10, 10, 4), ("a", "HW3", 10, 10, 1)])
     adjusted, rejected = apply_late_policy(scores)
-    assert adjusted["score"].tolist() == [2, 90]
+    assert adjusted["score"].tolist() == [0, 10, 10, 10]
+    assert rejected["assignment"].tolist() == ["Lab 1"]
+
+
+def test_late_policy_ignores_tests():
+    scores = scores_frame([("a", "Test 1", 90, 100, 20)])
+    adjusted, rejected = apply_late_policy(scores)
+    assert adjusted["score"].tolist() == [90]
     assert rejected.empty
 
 
