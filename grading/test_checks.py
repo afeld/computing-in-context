@@ -76,7 +76,7 @@ def test_scores_missing_test():
 
 def test_scores_warnings():
     rows = [row for row in complete_scores(["a", "b"]) if row[1] != "Lab 12"]
-    rows += [("a", "HW2", 11, 10), ("a", "Project 2", None, 100), ("b", "Project 2", None, 100)]
+    rows += [("a", "HW2", 11, 10), ("b", "HW2", 10, 10), ("a", "Project 2", None, 100), ("b", "Project 2", None, 100)]
 
     assert check_scores(scores_frame(rows)).warnings == [
         "Expected 12 labs, found 11. The 2 lowest get dropped either way.",
@@ -127,3 +127,10 @@ def test_grades_errors():
 def test_grades_above_100_in_a_category():
     grades = pd.DataFrame({"Homework": [101.0], "Final Grade": [90.0]}, index=["a"])
     assert check_grades(grades, {"a"}).warnings == ["Category grades above 100 (extra credit?) for: a"]
+
+
+def test_scores_student_without_a_record():
+    rows = [row for row in complete_scores(["a", "b"]) if row[:2] != ("b", "Lab 3")]
+    [warning] = check_scores(scores_frame(rows)).warnings
+    assert warning.startswith("No record of an assignment")
+    assert warning.endswith("b on Lab 3")

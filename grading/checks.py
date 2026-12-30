@@ -50,7 +50,7 @@ def check_scores(scores: pd.DataFrame) -> Findings:
     """Problems with the combined scores, before grades are computed."""
 
     graded = scores.assign(category=scores["assignment"].map(categorize)).dropna(subset=["category"])
-    return _invalid_scores(graded) + _missing_tests(graded) + _lab_count(graded) + _unusual_scores(graded)
+    return _invalid_scores(graded) + _missing_tests(graded) + _lab_count(graded) + _unusual_scores(graded) + _missing_records(graded)
 
 
 def _invalid_scores(graded: pd.DataFrame) -> Findings:
@@ -94,6 +94,17 @@ def _unusual_scores(graded: pd.DataFrame) -> Findings:
     if not unscored.empty:
         findings.warnings.append(f"No scores for anyone, so everyone gets zero (not graded or posted yet?): {_list(unscored.index)}")
     return findings
+
+
+def _missing_records(graded: pd.DataFrame) -> Findings:
+    """Assignments a student has no row for at all, as opposed to a blank score."""
+
+    has_record = graded.groupby(["uni", "assignment"]).size().unstack(fill_value=0) > 0
+    gaps = has_record.stack().loc[lambda recorded: ~recorded].index.to_frame(index=False)
+    if gaps.empty:
+        return Findings()
+    explanation = "Homework and labs without one are left out of the student's average, and tests count as zero"
+    return Findings(warnings=[f"No record of an assignment (excused, or missing from the data?). {explanation}: {_pairs(gaps)}"])
 
 
 def check_source_coverage(scores: pd.DataFrame, unis: set[str], source: str) -> Findings:
