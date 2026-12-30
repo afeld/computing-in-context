@@ -102,8 +102,8 @@ You will submit via [Gradescope](https://courseworks2.columbia.edu/courses/25588
      1. Add to the [table of contents](https://jupyterbook.org/stable/authoring/table-of-contents/).
      1. [View the page locally.](https://jupyterbook.org/stable/get-started/build-websites/)
      1. Push the page.
-     1. Confirm it appears at `https://[username].github.io/project_[n].html` (or similar).
-  1. Submit the link to the new page (like `https://[username].github.io/project_[number].html`).
+     1. Confirm it appears at `https://[username].github.io/project-[n]/` (or similar).
+  1. Submit the link to the new page (like `https://[username].github.io/project-[n]/`).
 - Other Labs: Upload your notebook.
   - You can ignore Gradescope saying "Large file hidden". The TAs can download the notebook to view.
   - [Gradescope limits submissions to 100MB.](https://guides.gradescope.com/hc/en-us/articles/21861529742477-File-Requirements-for-Assignment-Types#h_01HGKC7CC57Q7MMHMYJ5G6F80E) If you're unable to submit for this (or any other) reason, [reach out to the TAs](index.md#teaching-assistants-tas).
