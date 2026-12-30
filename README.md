@@ -75,14 +75,15 @@ Easiest to understand this by viewing the presentation.
    CANVAS_API_TOKEN=<token> uv run python grading/cli.py --attendance <SIPA 1 CSV> --attendance <SIPA 2 CSV> --first-half-csv <combined Gradescope CSV> --lateness-csv <SIPA Gradescope CSV>
    ```
 
-The script checks the data along the way. Errors, such as duplicate scores, an assignment worth zero points, or a test it can't find, stop it before anything is written. Warnings, such as students missing from a source or an assignment nobody has a score for yet, are printed in yellow and the run continues.
+The script checks the data along the way. Errors, such as duplicate scores, a missing assignment, ungraded work, or a student without an attendance record, stop it before anything is written. Warnings, such as scores above the maximum, are printed in yellow and the run continues.
+
+Work that wasn't submitted counts as zero, so it doesn't need a score in Gradescope. Work that was submitted but not graded stops the script. So does an assignment nobody has a score for, which usually means its grades haven't been posted to CourseWorks yet.
 
 After it runs:
 
 1. Review what it printed, including any warnings:
    - **Assignments used:** confirm every assignment that should count is listed.
-   - **Missing scores:** a lot for one assignment usually means its grades haven't been posted to CourseWorks yet.
-   - **Students with no attendance record:** check the UNIs in the attendance sheet.
+   - **Not submitted:** check for anyone unexpected.
    - **Rejected under the late policy:** labs aren't accepted late at all, so check the `lateness` column for near misses. Zero the rejected work in Gradescope, so students see it, and the data stays consistent.
 1. If anything changed, run the script again.
 1. Open [`pages/curve.ipynb`](pages/curve.ipynb) (`make lab`) and run all cells. It reads `pages/tmp/final_grades.csv`, adjusts the letter grade cutoffs to meet SIPA's GPA range, and writes `pages/tmp/grades.csv` with each UNI's letter grade.

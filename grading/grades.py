@@ -22,6 +22,8 @@ TEST_WEIGHT = 60
 LAB_EXERCISE_WEIGHT = 10
 LAB_ATTENDANCE_WEIGHT = 10
 
+# three homeworks and three projects
+HOMEWORK_COUNT = 6
 LAB_COUNT = 12
 LABS_DROPPED = 2
 # 12 labs, but full credit for attending 10
@@ -58,7 +60,7 @@ def categorize(assignment: str) -> str | None:
     return None
 
 
-def _base_assignment(assignment: str) -> str:
+def base_assignment(assignment: str) -> str:
     """The assignment's name without its part, if any."""
 
     return HOMEWORK_PART.sub("", assignment)
@@ -98,7 +100,7 @@ def _rejected_late_work(late: pd.DataFrame) -> pd.DataFrame:
     remaining = {uni: GRACE_DAYS for uni in late["uni"].unique()}
     for index, row in late.iterrows():
         days = row["days_late"]
-        assignment = (row["uni"], _base_assignment(row["assignment"]))
+        assignment = (row["uni"], base_assignment(row["assignment"]))
         extra_days = max(days - used[assignment], 0)
         is_lab = categorize(row["assignment"]) == "lab"
         if not is_lab and days <= MAX_GRACE_DAYS_PER_ASSIGNMENT and extra_days <= remaining[row["uni"]]:
@@ -119,7 +121,7 @@ def homework_percent(scores: pd.DataFrame) -> pd.Series:
     """Each student's homework percentage, with each assignment/project counting equally."""
 
     homework = _in_category(scores, "homework").copy()
-    homework["base_assignment"] = homework["assignment"].map(_base_assignment)
+    homework["base_assignment"] = homework["assignment"].map(base_assignment)
     homework["score"] = homework["score"].fillna(0)
 
     totals = homework.groupby(["uni", "base_assignment"])[["score", "max_points"]].sum()

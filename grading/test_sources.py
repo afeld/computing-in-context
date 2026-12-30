@@ -52,6 +52,8 @@ def test_gradescope_scores(tmp_path: Path):
     assert pd.isna(scores["score"].tolist()[1])
     assert scores["max_points"].tolist() == [25, 2]
     assert scores.loc[0, "lateness"] == pd.Timedelta(hours=26, minutes=30)
+    # not submitted, though Gradescope still gives it a lateness of zero
+    assert scores["lateness"].isna().tolist() == [False, True]
 
 
 def test_count_labs_attended():
@@ -98,7 +100,9 @@ def test_add_lateness(tmp_path: Path):
         }
     )
     export = tmp_path / "second_half.csv"
-    export.write_text("SID,Lab 8,Lab 8 - Max Points,Lab 8 - Lateness (H:M:S)\nabc1234,0,2,25:00:00\nother99,2,2,00:00:00\n")
+    export.write_text(
+        "SID,Lab 8,Lab 8 - Max Points,Lab 8 - Submission Time,Lab 8 - Lateness (H:M:S)\nabc1234,0,2,2026-11-04 19:00:00 -0500,25:00:00\n"
+    )
 
     updated = add_lateness(scores, str(export))
 

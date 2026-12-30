@@ -19,7 +19,8 @@ def complete_scores(unis: list[str]) -> list[tuple]:
 
     rows = []
     for uni in unis:
-        rows += [(uni, "HW1", 10, 10), (uni, "Test 1", 90, 100), (uni, "Test 2", 90, 100), (uni, "Test 3", 90, 100)]
+        rows += [(uni, name, 10, 10) for name in ["HW1", "HW2", "HW3", "Project 1", "Project 2", "Project 3"]]
+        rows += [(uni, "Test 1", 90, 100), (uni, "Test 2", 90, 100), (uni, "Test 3", 90, 100)]
         rows += [(uni, f"Lab {n}", 2, 2) for n in range(1, 13)]
     return rows
 
@@ -44,45 +45,80 @@ def test_roster_problems():
 
 
 def test_scores_ok():
-    assert check_scores(scores_frame(complete_scores(["a", "b"]))) == Findings()
+    assert check_scores(scores_frame(complete_scores(["a", "b"])), {"a", "b"}) == Findings()
 
 
 def test_scores_duplicate():
     rows = complete_scores(["a"]) + [("a", "HW1", 5, 10)]
-    assert check_scores(scores_frame(rows)).errors == ["More than one score for: a on HW1"]
+    assert check_scores(scores_frame(rows), {"a"}).errors == ["More than one score for: a on HW1"]
 
 
 def test_scores_negative():
-    rows = complete_scores(["a"]) + [("a", "HW2", -1, 10)]
-    assert check_scores(scores_frame(rows)).errors == ["Negative scores: a on HW2"]
+    rows = [row for row in complete_scores(["a"]) if row[1] != "HW2"] + [("a", "HW2", -1, 10)]
+    assert check_scores(scores_frame(rows), {"a"}).errors == ["Negative scores: a on HW2"]
 
 
 def test_scores_worth_nothing():
-    rows = complete_scores(["a"]) + [("a", "Homework 3", None, 0)]
-    assert check_scores(scores_frame(rows)).errors == ["Worth zero or no points, so they can't count: Homework 3"]
+    rows = [row for row in complete_scores(["a"]) if row[1] != "HW3"] + [("a", "Homework 3", 0, 0)]
+    assert check_scores(scores_frame(rows), {"a"}).errors == ["Worth zero or no points, so they can't count: Homework 3"]
 
 
 def test_scores_on_two_versions_of_a_test():
     rows = complete_scores(["a"]) + [("a", "Test 2 Form B", 80, 100)]
-    assert check_scores(combine_test_versions(scores_frame(rows))).errors == ["More than one score for: a on Test 2"]
+    assert check_scores(combine_test_versions(scores_frame(rows)), {"a"}).errors == ["More than one score for: a on Test 2"]
 
 
 def test_scores_missing_test():
     rows = [row for row in complete_scores(["a"]) if row[1] != "Test 1"]
-    assert check_scores(scores_frame(rows)).errors == [
+    assert check_scores(scores_frame(rows), {"a"}).errors == [
         "No assignment counts as Test 1. Check CATEGORY_PATTERNS in grades.py against the assignment names."
     ]
 
 
-def test_scores_warnings():
-    rows = [row for row in complete_scores(["a", "b"]) if row[1] != "Lab 12"]
-    rows += [("a", "HW2", 11, 10), ("b", "HW2", 10, 10), ("a", "Project 2", None, 100), ("b", "Project 2", None, 100)]
+def test_scores_above_the_maximum():
+    rows = [row for row in complete_scores(["a"]) if row[1] != "HW2"] + [("a", "HW2", 11, 10)]
+    assert check_scores(scores_frame(rows), {"a"}) == Findings(warnings=["Scores above the maximum (extra credit?): a on HW2"])
 
-    assert check_scores(scores_frame(rows)).warnings == [
-        "Expected 12 labs, found 11. The 2 lowest get dropped either way.",
-        "Scores above the maximum (extra credit?): a on HW2",
-        "No scores for anyone, so everyone gets zero (not graded or posted yet?): Project 2",
+
+def test_scores_missing_assignments():
+    rows = [row for row in complete_scores(["a"]) if row[1] not in ("Lab 12", "Project 3")]
+    assert check_scores(scores_frame(rows), {"a"}).errors == [
+        "Expected 12 labs, found 11: Lab 1, Lab 10, Lab 11, Lab 2, Lab 3, Lab 4, Lab 5, Lab 6, Lab 7, Lab 8, Lab 9",
+        "Expected 6 homeworks and projects, found 5: HW1, HW2, HW3, Project 1, Project 2",
     ]
+
+
+def test_scores_homework_parts_count_as_one():
+    rows = [row for row in complete_scores(["a"]) if row[1] != "HW1"] + [("a", "HW1A", 5, 5), ("a", "HW1B", 5, 5)]
+    assert check_scores(scores_frame(rows), {"a"}) == Findings()
+
+
+def test_scores_not_submitted_is_allowed():
+    scores = scores_frame(complete_scores(["a", "b"]))
+    scores.loc[(scores["uni"] == "b") & (scores["assignment"] == "Lab 3"), ["score", "lateness"]] = None
+    assert check_scores(scores, {"a", "b"}) == Findings()
+
+
+def test_scores_submitted_but_not_graded():
+    rows = [row for row in complete_scores(["a", "b"]) if row[:2] != ("b", "Project 2")] + [("b", "Project 2", None, 100)]
+    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["Submitted but not graded on Project 2: b"]
+
+
+def test_scores_missing_for_everyone():
+    rows = [row for row in complete_scores(["a", "b"]) if row[1] != "Project 2"]
+    rows += [("a", "Project 2", None, 100), ("b", "Project 2", None, 100)]
+    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["No scores for anyone (not graded or posted yet?): Project 2"]
+
+
+def test_scores_no_record():
+    rows = [row for row in complete_scores(["a", "b"]) if row[:2] != ("b", "Lab 3")]
+    assert check_scores(scores_frame(rows), {"a", "b"}).errors == ["No record of Lab 3 (excused, or missing from the data?) for: b"]
+
+
+def test_scores_student_missing_entirely():
+    errors = check_scores(scores_frame(complete_scores(["a"])), {"a", "b"}).errors
+    assert len(errors) == 6 + 3 + 12
+    assert "No record of HW1 (excused, or missing from the data?) for: b" in errors
 
 
 def test_source_coverage():
@@ -102,10 +138,8 @@ def test_attendance_empty():
 
 def test_attendance_mismatches():
     findings = check_attendance(pd.Series({"a": 10, "typo1": 4}), {"a", "b"})
-    assert findings.warnings == [
-        "Students with no attendance record (counted as zero): b",
-        "In the attendance sheet but not the SIPA course (typo, or dropped?): typo1",
-    ]
+    assert findings.errors == ["Students with no attendance record: b"]
+    assert findings.warnings == ["In the attendance sheet but not the SIPA course (typo, or dropped?): typo1"]
 
 
 def test_grades_ok():
@@ -129,15 +163,10 @@ def test_grades_above_100_in_a_category():
     assert check_grades(grades, {"a"}).warnings == ["Category grades above 100 (extra credit?) for: a"]
 
 
-def test_scores_student_without_a_record():
-    rows = [row for row in complete_scores(["a", "b"]) if row[:2] != ("b", "Lab 3")]
-    [warning] = check_scores(scores_frame(rows)).warnings
-    assert warning.startswith("No record of an assignment")
-    assert warning.endswith("b on Lab 3")
-
-
 def test_scores_without_submission_times():
     scores = scores_frame(complete_scores(["a"]))
     scores.loc[scores["assignment"].isin(["Lab 3", "Test 1"]), "lateness"] = pd.NaT
     # tests don't have a late policy
-    assert check_scores(scores).warnings == ["No submission times, so late work can't be caught (pass --first-half-csv and --lateness-csv): Lab 3"]
+    assert check_scores(scores, {"a"}).warnings == [
+        "No submission times, so late work can't be caught (pass --first-half-csv and --lateness-csv): Lab 3"
+    ]

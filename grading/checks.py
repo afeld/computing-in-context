@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 
 import pandas as pd
-from grades import LAB_COUNT, LABS_DROPPED, TEST_NAMES, categorize
+from grades import HOMEWORK_COUNT, LAB_COUNT, TEST_NAMES, base_assignment, categorize
 
 UNI = re.compile(r"^[a-z]{2,3}\d{1,4}$")
 
@@ -46,16 +46,16 @@ def check_roster(unis: list[str]) -> Findings:
     return findings
 
 
-def check_scores(scores: pd.DataFrame) -> Findings:
-    """Problems with the combined scores, before grades are computed."""
+def check_scores(scores: pd.DataFrame, unis: set[str]) -> Findings:
+    """Problems with the combined scores, before grades are computed. Every student needs a score on everything they submitted."""
 
     graded = scores.assign(category=scores["assignment"].map(categorize)).dropna(subset=["category"])
     return (
         _invalid_scores(graded)
         + _missing_tests(graded)
-        + _lab_count(graded)
+        + _missing_assignments(graded)
+        + _missing_scores(graded, unis)
         + _unusual_scores(graded)
-        + _missing_records(graded)
         + _missing_submission_times(graded)
     )
 
@@ -83,35 +83,43 @@ def _missing_tests(graded: pd.DataFrame) -> Findings:
     )
 
 
-def _lab_count(graded: pd.DataFrame) -> Findings:
-    lab_count = graded.loc[graded["category"] == "lab", "assignment"].nunique()
-    if lab_count == LAB_COUNT:
-        return Findings()
-    return Findings(warnings=[f"Expected {LAB_COUNT} labs, found {lab_count}. The {LABS_DROPPED} lowest get dropped either way."])
+def _missing_assignments(graded: pd.DataFrame) -> Findings:
+    """Whether all the labs, homeworks, and projects are there."""
+
+    labs = set(graded.loc[graded["category"] == "lab", "assignment"])
+    homework = set(graded.loc[graded["category"] == "homework", "assignment"].map(base_assignment))
+
+    findings = Findings()
+    for description, expected, found in [("labs", LAB_COUNT, labs), ("homeworks and projects", HOMEWORK_COUNT, homework)]:
+        if len(found) != expected:
+            findings.errors.append(f"Expected {expected} {description}, found {len(found)}: {_list(found)}")
+    return findings
+
+
+def _missing_scores(graded: pd.DataFrame, unis: set[str]) -> Findings:
+    """Missing scores that aren't explained by the student not submitting, which counts as zero."""
+
+    findings = Findings()
+    for assignment, scores in graded.groupby("assignment"):
+        no_record = unis - set(scores["uni"])
+        if no_record:
+            findings.errors.append(f"No record of {assignment} (excused, or missing from the data?) for: {_list(no_record)}")
+
+        blank = scores["score"].isna()
+        # lateness is only set for work that was submitted
+        ungraded = scores[blank & scores["lateness"].notna()]
+        if blank.all():
+            findings.errors.append(f"No scores for anyone (not graded or posted yet?): {assignment}")
+        elif not ungraded.empty:
+            findings.errors.append(f"Submitted but not graded on {assignment}: {_list(ungraded['uni'])}")
+    return findings
 
 
 def _unusual_scores(graded: pd.DataFrame) -> Findings:
     """Scores that are probably fine, but worth a look."""
 
-    findings = Findings()
     extra = graded[graded["score"] > graded["max_points"]]
-    if not extra.empty:
-        findings.warnings.append(f"Scores above the maximum (extra credit?): {_pairs(extra)}")
-    unscored = graded.groupby("assignment")["score"].count().loc[lambda counts: counts == 0]
-    if not unscored.empty:
-        findings.warnings.append(f"No scores for anyone, so everyone gets zero (not graded or posted yet?): {_list(unscored.index)}")
-    return findings
-
-
-def _missing_records(graded: pd.DataFrame) -> Findings:
-    """Assignments a student has no row for at all, as opposed to a blank score."""
-
-    has_record = graded.groupby(["uni", "assignment"]).size().unstack(fill_value=0) > 0
-    gaps = has_record.stack().loc[lambda recorded: ~recorded].index.to_frame(index=False)
-    if gaps.empty:
-        return Findings()
-    explanation = "Homework and labs without one are left out of the student's average, and tests count as zero"
-    return Findings(warnings=[f"No record of an assignment (excused, or missing from the data?). {explanation}: {_pairs(gaps)}"])
+    return Findings(warnings=[f"Scores above the maximum (extra credit?): {_pairs(extra)}"] if not extra.empty else [])
 
 
 def _missing_submission_times(graded: pd.DataFrame) -> Findings:
@@ -143,7 +151,7 @@ def check_attendance(labs_attended: pd.Series, unis: set[str]) -> Findings:
 
     missing = unis - set(labs_attended.index)
     if missing:
-        findings.warnings.append(f"Students with no attendance record (counted as zero): {_list(missing)}")
+        findings.errors.append(f"Students with no attendance record: {_list(missing)}")
     unknown = set(labs_attended.index) - unis
     if unknown:
         findings.warnings.append(f"In the attendance sheet but not the SIPA course (typo, or dropped?): {_list(unknown)}")

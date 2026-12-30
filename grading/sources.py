@@ -71,13 +71,15 @@ def gradescope_scores(path: str) -> pd.DataFrame:
 
 
 def _gradescope_row(student: pd.Series, assignment: str) -> dict:
+    # Gradescope gives missing submissions a lateness of zero
+    submitted = pd.notna(student.get(f"{assignment} - Submission Time"))
     lateness = student.get(f"{assignment} - Lateness (H:M:S)")
     return {
         "uni": student["SID"],
         "assignment": assignment,
         "score": student[assignment],
         "max_points": student[f"{assignment} - Max Points"],
-        "lateness": pd.to_timedelta(lateness) if isinstance(lateness, str) else None,
+        "lateness": pd.to_timedelta(lateness) if submitted and isinstance(lateness, str) else None,
         "due": None,
     }
 

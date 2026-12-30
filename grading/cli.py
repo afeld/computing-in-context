@@ -69,9 +69,10 @@ def report_assignments(scores: pd.DataFrame) -> None:
     report("Assignments used", sorted(name for name in names if categorize(name)))
 
 
-def report_missing_scores(scores: pd.DataFrame) -> None:
+def report_not_submitted(scores: pd.DataFrame) -> None:
     graded = scores[scores["assignment"].map(categorize).notna()]
-    report("Missing scores (counted as zero), by assignment", graded[graded["score"].isna()].groupby("assignment").size())
+    not_submitted = graded[graded["score"].isna()].groupby("assignment")["uni"].apply(lambda unis: ", ".join(sorted(unis)))
+    report("Not submitted (counted as zero)", [f"{assignment}: {unis}" for assignment, unis in not_submitted.items()])
 
 
 def compute_grades(scores: pd.DataFrame, attended: pd.Series, unis: set[str]) -> pd.DataFrame:
@@ -136,14 +137,15 @@ def main(
 
     report_assignments(scores)
     scores = combine_test_versions(scores)
-    report_missing_scores(scores)
     stop_on_errors(
         check_source_coverage(second_half, unis, "the SIPA course's scores")
         + first_half_findings
-        + check_scores(scores)
+        + check_scores(scores, unis)
         + check_attendance(attended, unis)
     )
 
+    # anything else without a score is an error above
+    report_not_submitted(scores)
     write_grades(compute_grades(scores, attended, unis), output)
 
 
