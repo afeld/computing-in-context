@@ -12,6 +12,7 @@ Scores come in as a long DataFrame, one row per student per assignment, with col
 
 import math
 import re
+from collections import defaultdict
 
 import pandas as pd
 
@@ -57,6 +58,12 @@ def categorize(assignment: str) -> str | None:
     return None
 
 
+def _base_assignment(assignment: str) -> str:
+    """The assignment's name without its part, if any."""
+
+    return HOMEWORK_PART.sub("", assignment)
+
+
 def _in_category(scores: pd.DataFrame, category: str) -> pd.DataFrame:
     return scores[scores["assignment"].map(categorize) == category]
 
@@ -86,12 +93,17 @@ def _rejected_late_work(late: pd.DataFrame) -> pd.DataFrame:
     """The late labs, and the late homework that doesn't fit in each student's grace days, going in order. Keeps the scores' index."""
 
     rejected = {}
+    # days already used by an assignment's other parts, which count as one assignment
+    used = defaultdict(int)
     remaining = {uni: GRACE_DAYS for uni in late["uni"].unique()}
     for index, row in late.iterrows():
         days = row["days_late"]
+        assignment = (row["uni"], _base_assignment(row["assignment"]))
+        extra_days = max(days - used[assignment], 0)
         is_lab = categorize(row["assignment"]) == "lab"
-        if not is_lab and days <= MAX_GRACE_DAYS_PER_ASSIGNMENT and days <= remaining[row["uni"]]:
-            remaining[row["uni"]] -= days
+        if not is_lab and days <= MAX_GRACE_DAYS_PER_ASSIGNMENT and extra_days <= remaining[row["uni"]]:
+            remaining[row["uni"]] -= extra_days
+            used[assignment] += extra_days
         else:
             rejected[index] = {
                 "uni": row["uni"],
@@ -107,7 +119,7 @@ def homework_percent(scores: pd.DataFrame) -> pd.Series:
     """Each student's homework percentage, with each assignment/project counting equally."""
 
     homework = _in_category(scores, "homework").copy()
-    homework["base_assignment"] = homework["assignment"].str.replace(HOMEWORK_PART, "", regex=True)
+    homework["base_assignment"] = homework["assignment"].map(_base_assignment)
     homework["score"] = homework["score"].fillna(0)
 
     totals = homework.groupby(["uni", "base_assignment"])[["score", "max_points"]].sum()

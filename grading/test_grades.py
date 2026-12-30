@@ -248,3 +248,10 @@ def test_combine_test_versions():
     assert combined[["uni", "assignment"]].values.tolist() == [["a", "Test 1"], ["b", "Test 1"], ["b", "HW1"]]
     # b didn't take any version, which still counts as a missing score
     assert combined["score"].isna().tolist() == [False, True, True]
+
+
+def test_late_policy_charges_a_multi_part_homework_once():
+    scores = scores_frame([("a", "HW1A", 10, 10, 4), ("a", "HW1B", 10, 10, 3), ("a", "HW2", 10, 10, 4), ("a", "HW3", 10, 10, 1)])
+    adjusted, rejected = apply_late_policy(scores)
+    assert adjusted["score"].tolist() == [10, 10, 10, 10]
+    assert rejected.empty
