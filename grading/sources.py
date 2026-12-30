@@ -82,6 +82,15 @@ def _gradescope_row(student: pd.Series, assignment: str) -> dict:
     }
 
 
+def add_lateness(scores: pd.DataFrame, path: str) -> pd.DataFrame:
+    """The scores with lateness filled in from a Gradescope export, since Gradescope doesn't send submission times to CourseWorks."""
+
+    from_export = gradescope_scores(path).groupby(["uni", "assignment"])["lateness"].max()
+    keys = pd.MultiIndex.from_frame(scores[["uni", "assignment"]])
+    lateness = pd.Series(from_export.reindex(keys).to_numpy(), index=scores.index)
+    return scores.assign(lateness=lateness.fillna(scores["lateness"]))
+
+
 def csv_labs_attended(paths_or_urls: list[str]) -> pd.Series:
     """The number of labs each student attended, from CSV exports (files or URLs) of the attendance sheet's SIPA tabs."""
 

@@ -8,7 +8,7 @@ def scores_frame(rows: list[tuple]) -> pd.DataFrame:
 
     return pd.DataFrame(
         [
-            {"uni": uni, "assignment": name, "score": score, "max_points": max_points, "lateness": pd.NaT, "due": pd.NaT}
+            {"uni": uni, "assignment": name, "score": score, "max_points": max_points, "lateness": pd.Timedelta(0), "due": pd.NaT}
             for uni, name, score, max_points in rows
         ]
     )
@@ -134,3 +134,10 @@ def test_scores_student_without_a_record():
     [warning] = check_scores(scores_frame(rows)).warnings
     assert warning.startswith("No record of an assignment")
     assert warning.endswith("b on Lab 3")
+
+
+def test_scores_without_submission_times():
+    scores = scores_frame(complete_scores(["a"]))
+    scores.loc[scores["assignment"].isin(["Lab 3", "Test 1"]), "lateness"] = pd.NaT
+    # tests don't have a late policy
+    assert check_scores(scores).warnings == ["No submission times, so late work can't be caught (pass --lateness-csv): Lab 3"]

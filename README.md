@@ -66,10 +66,11 @@ Easiest to understand this by viewing the presentation.
 
 1. In CourseWorks, go to Account → Settings → New Access Token and create a token.
 1. In the lab staffing and attendance Google Sheet, download each SIPA tab (`SIPA 1`, `SIPA 2`) via File → Download → Comma Separated Values.
+1. In the SIPA Gradescope course, go to Assignments → Download Grades → Download CSV. It's needed for lateness, since Gradescope doesn't send submission times to CourseWorks.
 1. Run:
 
    ```sh
-   CANVAS_API_TOKEN=<token> uv run python grading/cli.py --attendance <SIPA 1 CSV> --attendance <SIPA 2 CSV>
+   CANVAS_API_TOKEN=<token> uv run python grading/cli.py --attendance <SIPA 1 CSV> --attendance <SIPA 2 CSV> --lateness-csv <Gradescope CSV>
    ```
 
 The script checks the data along the way. Errors, such as duplicate scores, an assignment worth zero points, or a test it can't find, stop it before anything is written. Warnings, such as students missing from a source or an assignment nobody has a score for yet, are printed in yellow and the run continues.

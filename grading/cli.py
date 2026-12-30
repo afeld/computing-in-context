@@ -10,7 +10,7 @@ from canvasapi import Canvas
 from canvasapi.course import Course
 from checks import Findings, check_attendance, check_grades, check_roster, check_scores, check_source_coverage
 from grades import apply_late_policy, categorize, combine_test_versions, final_grades
-from sources import CANVAS_URL, canvas_scores, canvas_students, csv_labs_attended, gradescope_scores
+from sources import CANVAS_URL, add_lateness, canvas_scores, canvas_students, csv_labs_attended, gradescope_scores
 
 # update these each semester
 COMBINED_COURSE_ID = 251473
@@ -105,10 +105,22 @@ def write_grades(grades: pd.DataFrame, output: Path) -> None:
     type=click.Path(exists=True, dir_okay=False),
     help='Gradescope "Download Grades" CSV for the combined course. Use while the first-half scores aren\'t in CourseWorks.',
 )
+@click.option(
+    "--lateness-csv",
+    type=click.Path(exists=True, dir_okay=False),
+    help='Gradescope "Download Grades" CSV for the SIPA course. Only used for lateness, which CourseWorks doesn\'t have. Scores still come from CourseWorks.',
+)
 @click.option("--combined-course", default=COMBINED_COURSE_ID, show_default=True, help="CourseWorks course ID for the first half.")
 @click.option("--sipa-course", default=SIPA_COURSE_ID, show_default=True, help="CourseWorks course ID for the SIPA sections.")
 @click.option("--output", default="pages/tmp/final_grades.csv", show_default=True, type=click.Path(dir_okay=False, path_type=Path))
-def main(attendance: tuple[str, ...], first_half_csv: str | None, combined_course: int, sipa_course: int, output: Path) -> None:
+def main(
+    attendance: tuple[str, ...],
+    first_half_csv: str | None,
+    lateness_csv: str | None,
+    combined_course: int,
+    sipa_course: int,
+    output: Path,
+) -> None:
     """Computes the SIPA sections' final grades. Needs a CourseWorks access token in the CANVAS_API_TOKEN environment variable."""
 
     canvas = Canvas(CANVAS_URL, canvas_token())
@@ -116,6 +128,8 @@ def main(attendance: tuple[str, ...], first_half_csv: str | None, combined_cours
     students, unis = load_roster(sipa)
 
     second_half = canvas_scores(sipa, students)
+    if lateness_csv:
+        second_half = add_lateness(second_half, lateness_csv)
     first_half, first_half_findings = load_first_half(canvas, combined_course, students, unis, first_half_csv)
     scores = pd.concat([first_half, second_half], ignore_index=True)
     attended = csv_labs_attended(list(attendance))

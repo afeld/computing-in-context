@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
-from sources import canvas_to_scores, count_labs_attended, csv_labs_attended, gradescope_scores
+from sources import add_lateness, canvas_to_scores, count_labs_attended, csv_labs_attended, gradescope_scores
 
 
 def test_canvas_to_scores():
@@ -86,3 +86,23 @@ def test_count_labs_attended_same_session_in_both_sections():
     section_2 = [header, ["abc1234", "A B", "TRUE", "TRUE"]]
 
     assert count_labs_attended([section_1, section_2]).to_dict() == {"abc1234": 2}
+
+
+def test_add_lateness(tmp_path: Path):
+    scores = pd.DataFrame(
+        {
+            "uni": ["abc1234", "abc1234", "xyz9876"],
+            "assignment": ["Lab 8", "Project 1", "Lab 8"],
+            "score": [2.0, 90.0, 1.0],
+            "lateness": pd.Series([None, None, None], dtype="timedelta64[ns]"),
+        }
+    )
+    export = tmp_path / "second_half.csv"
+    export.write_text("SID,Lab 8,Lab 8 - Max Points,Lab 8 - Lateness (H:M:S)\nabc1234,0,2,25:00:00\nother99,2,2,00:00:00\n")
+
+    updated = add_lateness(scores, str(export))
+
+    assert updated["lateness"].iloc[0] == pd.Timedelta(hours=25)
+    assert updated["lateness"].isna().tolist() == [False, True, True]
+    # only the lateness comes from the export
+    assert updated["score"].tolist() == [2, 90, 1]

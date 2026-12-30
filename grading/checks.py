@@ -50,7 +50,14 @@ def check_scores(scores: pd.DataFrame) -> Findings:
     """Problems with the combined scores, before grades are computed."""
 
     graded = scores.assign(category=scores["assignment"].map(categorize)).dropna(subset=["category"])
-    return _invalid_scores(graded) + _missing_tests(graded) + _lab_count(graded) + _unusual_scores(graded) + _missing_records(graded)
+    return (
+        _invalid_scores(graded)
+        + _missing_tests(graded)
+        + _lab_count(graded)
+        + _unusual_scores(graded)
+        + _missing_records(graded)
+        + _missing_submission_times(graded)
+    )
 
 
 def _invalid_scores(graded: pd.DataFrame) -> Findings:
@@ -105,6 +112,16 @@ def _missing_records(graded: pd.DataFrame) -> Findings:
         return Findings()
     explanation = "Homework and labs without one are left out of the student's average, and tests count as zero"
     return Findings(warnings=[f"No record of an assignment (excused, or missing from the data?). {explanation}: {_pairs(gaps)}"])
+
+
+def _missing_submission_times(graded: pd.DataFrame) -> Findings:
+    """Assignments with scores but no lateness for anyone, which would all look on time."""
+
+    scored = graded[graded["category"].isin(["homework", "lab"]) & graded["score"].notna()]
+    unknown = scored.groupby("assignment")["lateness"].count().loc[lambda counts: counts == 0]
+    if unknown.empty:
+        return Findings()
+    return Findings(warnings=[f"No submission times, so late work can't be caught (pass --lateness-csv): {_list(unknown.index)}"])
 
 
 def check_source_coverage(scores: pd.DataFrame, unis: set[str], source: str) -> Findings:

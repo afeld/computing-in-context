@@ -95,3 +95,19 @@ def test_first_half_csv_only_keeps_sipa_students(tmp_path: Path):
 
     assert scores["uni"].tolist() == ["abc1234"]
     assert findings.warnings == []
+
+
+def test_main_lateness_csv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("CANVAS_API_TOKEN", "fake")
+    monkeypatch.setattr(cli, "Canvas", lambda url, token: SimpleNamespace(get_course=COURSES.get))
+    attendance = tmp_path / "attendance.csv"
+    attendance.write_text("UNI,Student Name,9/10-11\nabc1234,A B,TRUE\n")
+    lateness = tmp_path / "second_half.csv"
+    lateness.write_text("SID,Project 1,Project 1 - Max Points,Project 1 - Lateness (H:M:S)\nabc1234,50,100,120:00:00\n")
+    output = tmp_path / "final_grades.csv"
+
+    result = CliRunner().invoke(cli.main, ["--attendance", str(attendance), "--lateness-csv", str(lateness), "--output", str(output)])
+
+    assert result.exit_code == 0, result.output
+    # Homework 1 is 100, and Project 1 is rejected for being five days late
+    assert pd.read_csv(output, index_col="SID").loc["abc1234", "Homework"] == 50
