@@ -155,6 +155,8 @@ def weighted_tests_percent(scores: pd.DataFrame) -> pd.Series:
 
     tests["percent"] = tests["score"].fillna(0) / tests["max_points"] * 100
     by_test = tests.pivot_table(index="uni", columns="test", values="percent", aggfunc="sum").reindex(columns=TEST_NAMES).fillna(0)
+    # so floating point error doesn't turn a tie into an improvement
+    by_test = by_test.round(6)
 
     improved = (by_test["Test 2"] > by_test["Test 1"]) & (by_test["Test 3"] > by_test["Test 1"])
     equal = by_test.mul(EQUAL_TEST_WEIGHTS).sum(axis=1)

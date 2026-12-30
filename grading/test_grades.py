@@ -255,3 +255,9 @@ def test_late_policy_charges_a_multi_part_homework_once():
     adjusted, rejected = apply_late_policy(scores)
     assert adjusted["score"].tolist() == [10, 10, 10, 10]
     assert rejected.empty
+
+
+def test_tests_tie_is_not_an_improvement():
+    # both 88%, but 17.6 / 20 * 100 is slightly more in floating point
+    scores = scores_frame([("a", "Test 1", 22, 25), ("a", "Test 2", 17.6, 20), ("a", "Test 3", 100, 100)])
+    assert weighted_tests_percent(scores)["a"] == pytest.approx((88 + 88 + 100) / 3)
